@@ -22,7 +22,7 @@ import { BookOrderModal } from '../components/BookOrderModal';
 import { useDateFilter } from '../context/DateFilterContext';
 import { useAuth } from '../context/AuthContext';
 import { TELECALLER_STATUSES, ADMIN_STATUSES, statusLabel, isLeadShown } from '../db/lifecycle';
-import { assignLead, bulkAssignLeads, removeAssignment } from '../db/assignmentEngine';
+import { assignLead, bulkAssignLeads, removeAssignment, logCallAttempt } from '../db/assignmentEngine';
 import { listTeamMembers } from '../db/auth';
 import type { TeamProfile } from '../db/auth';
 import PhoneCall from 'lucide-react/dist/esm/icons/phone-call'
@@ -53,11 +53,16 @@ const TABS = [
   { key: 'Followup' as const, label: 'Follow-up / Callback', matchStatuses: ['Followup', 'Callback', 'Callback Requested', 'Not Reachable', 'Busy'] as string[] },
   { key: 'Order Booked' as const, label: 'Order Booked' },
   { key: 'Not Interested' as const, label: 'Not Interested' },
+  { key: 'Cleanup' as const, label: 'Cleanup / Temporary', matchStatuses: ['Ring', 'Busy', 'Not Interested'] as string[] },
   { key: 'Fake Lead' as const, label: 'Fake Leads' },
   { key: 'Closed' as const, label: 'Closed / Lost', matchStatuses: ['Order Cancelled', 'Wrong Number', 'Duplicate Lead', 'Already Purchased', 'Closed'] as string[] },
 ] as const;
 
 type TabKey = typeof TABS[number]['key'];
+
+// Cleanup / Temporary bucket — the ONLY statuses ever eligible for the SAFE
+// cleanup operation. Interested / Follow-up / Callback / Order Booked are never here.
+const CLEANUP_STATUSES = ['Ring', 'Busy', 'Not Interested'];
 
 export function LeadCenter() {
   const { profile: authProfile, isAdmin } = useAuth();
@@ -143,11 +148,31 @@ export function LeadCenter() {
         setBookOrderLead({ ...lead, customerId });
         return;
       }
-      await processLeadStatusUpdate(lead.id, newStatus);
+      await processLeadStatusUpdate(lead.id, newStatus, { agentName: authProfile?.full_name, telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined });
     } catch (error) {
       toast.error('Failed to change status');
     }
   }, []);
+
+  // CALL ATTEMPT (Phase 2 + 10): the instant the telecaller presses the [Call]
+  // button the CRM records +1 Call Attempt (dialer) WITHOUT touching the lead
+  // status — a status change is a separate audited action and can never inflate
+  // call attempts. Fire-and-forget: the sync engine pushes it to the cloud.
+  const recordCallAttempt = useCallback(async (lead: any, customer: any) => {
+    const mobile = customer?.mobile;
+    if (!mobile || !lead?.id) return;
+    try {
+      await logCallAttempt({
+        leadId: lead.id,
+        customerId: lead.customerId,
+        telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined,
+        telecallerName: authProfile?.full_name || 'Telecaller',
+        mobile,
+      });
+    } catch (e) {
+      console.warn('[Call] attempt log failed:', e);
+    }
+  }, [authProfile]);
 
   // ===================================================================
   // OPTIMIZATION: Pre-build customerMap ONCE instead of per-row useLiveQuery
@@ -213,6 +238,18 @@ export function LeadCenter() {
       counts[tab.key] = dateFilteredDeduped.filter(l => statuses.includes(l.status)).length;
     }
     return counts as Record<TabKey, number>;
+  }, [dateFilteredDeduped]);
+
+  // Cleanup bucket per-status counts (Ring / Busy / Not Interested / Total).
+  const cleanupCounts = useMemo(() => {
+    const c: Record<string, number> = { Ring: 0, Busy: 0, 'Not Interested': 0, Total: 0 };
+    for (const l of dateFilteredDeduped) {
+      if (CLEANUP_STATUSES.includes(l.status)) {
+        c[l.status] = (c[l.status] || 0) + 1;
+        c.Total++;
+      }
+    }
+    return c;
   }, [dateFilteredDeduped]);
 
   // Reset to page 0 when tab or search changes
@@ -295,6 +332,8 @@ export function LeadCenter() {
   // Bulk status / delete confirmation state (modal-driven, never window.confirm)
   const [bulkStatusLead, setBulkStatusLead] = useState<{ leadIds: number[] } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ leadIds: number[] } | null>(null);
+  // Cleanup bucket state — SAFE delete (Ring / Busy / Not Interested only).
+  const [cleanupConfirm, setCleanupConfirm] = useState<{ leadIds: number[] } | null>(null);
 
   // Statuses that can be bulk-applied DIRECTLY — anything requiring a followup
   // modal (Followup/Callback/Busy/…), a reason (Not Interested) or order
@@ -360,6 +399,66 @@ export function LeadCenter() {
     }
   }, [deleteConfirm]);
 
+  // Single Clean (cleanup bucket) — routes to the cleanup confirmation modal.
+  const handleCleanLead = useCallback((lead: any) => {
+    setCleanupConfirm({ leadIds: [lead.id] });
+  }, []);
+
+  // Confirmed SAFE cleanup — the worker re-verifies the status guard
+  // server-side; only Ring / Busy / Not Interested leads can ever be removed.
+  const handleCleanupConfirmed = useCallback(async () => {
+    if (!cleanupConfirm) return;
+    const ids = cleanupConfirm.leadIds;
+    setCleanupConfirm(null);
+    try {
+      // Client-side re-check (defense in depth): only cleanup statuses.
+      const leadsToClean: any[] = [];
+      for (const id of ids) {
+        const lead = await db.leads.get(id);
+        if (lead && CLEANUP_STATUSES.includes(lead.status)) leadsToClean.push(lead);
+      }
+      if (!leadsToClean.length) { toast.error('No Ring / Busy / Not Interested leads to clean'); return; }
+      // SAFETY: only delete local rows the SERVER actually deleted. Unsynced
+      // (local-only) leads have no server copy — deleting them locally would
+      // lose them forever, so they are reported and skipped.
+      const synced: { lead: any; cloudId: number }[] = [];
+      const unsynced: any[] = [];
+      for (const lead of leadsToClean) {
+        const m = await db.syncMap.where('[localTable+localId]').equals(['leads', lead.id!]).first();
+        if (m?.cloudId) synced.push({ lead, cloudId: m.cloudId }); else unsynced.push(lead);
+      }
+      if (!synced.length) {
+        toast.error(unsynced.length ? 'Leads not synced yet — nothing cleaned. Try again after sync.' : 'No Ring / Busy / Not Interested leads to clean');
+        return;
+      }
+      const r = await api.cleanupLeads(synced.map(s => s.cloudId));
+      const deletedCloud = new Set(r.deletedIds || []);
+      const deletedLeads = synced.filter(s => deletedCloud.has(s.cloudId)).map(s => s.lead);
+      for (const lead of deletedLeads) await db.leads.delete(lead.id!);
+      // Mirror the server's safe-customer rule locally: only delete the customer
+      // when it has no orders and no other remaining leads reference it.
+      const customerIds = Array.from(new Set(deletedLeads.map(l => l.customerId).filter(Boolean)));
+      const remainingLeads = await db.leads.toArray();
+      for (const cid of customerIds) {
+        const hasOrder = await db.orders.where('customerId').equals(cid).count();
+        const hasLead = remainingLeads.some(l => l.customerId === cid);
+        if (hasOrder || hasLead) continue;
+        const cust = await db.customers.get(cid);
+        if (cust) await db.customers.delete(cid);
+      }
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        for (const lead of deletedLeads) next.delete(lead.id!);
+        return next;
+      });
+      const skippedMsg = (r.skipped ?? 0) > 0 ? ` — ${r.skipped} skipped (not Ring/Busy/Not Interested or linked to an order)` : '';
+      const unsyncedMsg = unsynced.length ? ` ${unsynced.length} not synced yet — skipped.` : '';
+      toast.success(`${deletedLeads.length} temporary lead(s) cleaned. Performance history preserved.${skippedMsg}${unsyncedMsg}`);
+    } catch (err: any) {
+      toast.error('Cleanup failed: ' + (err?.message || 'Unknown error'));
+    }
+  }, [cleanupConfirm]);
+
   // Bulk status change — applies a direct-safe status to every selected lead.
   const handleBulkStatus = useCallback(async (newStatus: string) => {
     const ids = Array.from(selectedIds);
@@ -367,7 +466,7 @@ export function LeadCenter() {
     let ok = 0, fail = 0;
     for (const id of ids) {
       try {
-        await processLeadStatusUpdate(id, newStatus, { agentName: authProfile?.full_name || 'Admin' });
+        await processLeadStatusUpdate(id, newStatus, { agentName: authProfile?.full_name || 'Admin', telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined });
         ok++;
       } catch { fail++; }
     }
@@ -511,7 +610,7 @@ export function LeadCenter() {
             <div className="flex items-center justify-center gap-1.5">
               <a href={`tel:${mobile}`} title="Direct Call"
                 className="p-2 rounded-lg text-white bg-green-600 hover:bg-green-700 shadow-sm transition"
-                onClick={(e) => e.stopPropagation()}>
+                onClick={(e) => { e.stopPropagation(); void recordCallAttempt(lead, customer); }}>
                 <Phone size={15} />
               </a>
               <a href={`https://wa.me/91${mobile}`} target="_blank" rel="noreferrer" title="WhatsApp"
@@ -541,8 +640,8 @@ export function LeadCenter() {
               </button>
               {isAdmin && (
                 <button
-                  onClick={(e) => { e.stopPropagation(); void handleDeleteLead(lead); }}
-                  title="Delete Lead (admin)"
+                  onClick={(e) => { e.stopPropagation(); void (activeTab === 'Cleanup' ? handleCleanLead(lead) : handleDeleteLead(lead)); }}
+                  title={activeTab === 'Cleanup' ? 'Clean temporary lead (Ring/Busy/Not Interested only)' : 'Delete Lead (admin)'}
                   className="p-2 rounded-lg text-white bg-red-600 hover:bg-red-700 shadow-sm transition"
                 >
                   <Trash2 size={15} />
@@ -618,7 +717,7 @@ export function LeadCenter() {
         )
       },
     ];
-  }, [customerMap, mobileCountMap, handleStatusChange, isAdmin, telecallers, selectedIds, handlePriorityChange, handleAssign, handleDeleteLead, allPageSelected, somePageSelected, toggleSelectAll]);
+  }, [customerMap, mobileCountMap, handleStatusChange, isAdmin, telecallers, selectedIds, handlePriorityChange, handleAssign, handleDeleteLead, handleCleanLead, activeTab, allPageSelected, somePageSelected, toggleSelectAll]);
 
   return (
     <div className="space-y-3 sm:space-y-4 animate-in fade-in duration-300">
@@ -649,6 +748,26 @@ export function LeadCenter() {
           />
         ))}
       </div>
+
+      {/* ===== Cleanup / Temporary bucket banner ===== */}
+      {activeTab === 'Cleanup' && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex items-center gap-2">
+            <Trash2 size={16} className="text-amber-600" />
+            <span className="font-bold text-slate-800 text-sm">Cleanup / Temporary Leads</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs font-bold flex-wrap">
+            <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700">Ring {cleanupCounts.Ring}</span>
+            <span className="px-2.5 py-1 rounded-full bg-orange-100 text-orange-700">Busy {cleanupCounts.Busy}</span>
+            <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">Not Interested {cleanupCounts['Not Interested']}</span>
+            <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white">Total {cleanupCounts.Total}</span>
+          </div>
+          <p className="w-full text-[11px] text-slate-500">
+            Only <b>Ring / Busy / Not Interested</b> leads live here. Cleaning removes the temporary lead record
+            (and its customer when safe) — call attempts, status history, orders, commission and performance reports are always preserved.
+          </p>
+        </div>
+      )}
 
       {/* Search + Pagination Controls — stacks on mobile, search full width */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -738,12 +857,17 @@ export function LeadCenter() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 transition">
               <BadgeCheck size={14} /> Status
             </button>
-            {isAdmin && (
+            {isAdmin && (activeTab === 'Cleanup' ? (
+              <button onClick={() => setCleanupConfirm({ leadIds: Array.from(selectedIds) })}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 transition">
+                <Trash2 size={14} /> Clean Selected ({selectedIds.size})
+              </button>
+            ) : (
               <button onClick={() => setDeleteConfirm({ leadIds: Array.from(selectedIds) })}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 transition">
                 <Trash2 size={14} /> Delete
               </button>
-            )}
+            ))}
             <button onClick={() => setSelectedIds(new Set())}
               className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 transition">
               Clear
@@ -815,8 +939,10 @@ export function LeadCenter() {
               onPriorityChange={(p: string) => handlePriorityChange(lead, p)}
               onAssign={(tcId: string) => handleAssign(lead, tcId)}
               onCallLog={() => setCallLogLead({ lead, customer })}
+              onCallAttempt={() => void recordCallAttempt(lead, customer)}
               onDetails={() => setSelectedCustomerId(lead.customerId)}
-              onDelete={() => handleDeleteLead(lead)}
+              onDelete={() => activeTab === 'Cleanup' ? handleCleanLead(lead) : handleDeleteLead(lead)}
+              cleanMode={activeTab === 'Cleanup'}
             />
           );
         })}
@@ -859,6 +985,14 @@ export function LeadCenter() {
           count={deleteConfirm.leadIds.length}
           onClose={() => setDeleteConfirm(null)}
           onConfirm={handleConfirmedDelete}
+        />
+      )}
+
+      {cleanupConfirm && (
+        <CleanupConfirmModal
+          count={cleanupConfirm.leadIds.length}
+          onClose={() => setCleanupConfirm(null)}
+          onConfirm={handleCleanupConfirmed}
         />
       )}
 
@@ -924,7 +1058,7 @@ export function LeadCenter() {
           lead={followupModalLead} 
           onClose={() => setFollowupModalLead(null)}
           onSave={async (data: any) => {
-            await processLeadStatusUpdate(followupModalLead.id, followupModalLead.newStatus, data);
+            await processLeadStatusUpdate(followupModalLead.id, followupModalLead.newStatus, { ...data, agentName: authProfile?.full_name, telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined });
             setFollowupModalLead(null);
           }}
         />
@@ -935,7 +1069,7 @@ export function LeadCenter() {
           lead={notInterestedModalLead} 
           onClose={() => setNotInterestedModalLead(null)}
           onSave={async (reason: string) => {
-            await processLeadStatusUpdate(notInterestedModalLead.id, 'Not Interested', { reason });
+            await processLeadStatusUpdate(notInterestedModalLead.id, 'Not Interested', { reason, agentName: authProfile?.full_name, telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined });
             setNotInterestedModalLead(null);
           }}
         />
@@ -1008,7 +1142,7 @@ const TabButtonWrapper = React.memo(function TabButtonWrapper({ tab, count, acti
 // MobileLeadCard — thumb-friendly lead card (rendered ONLY on < md screens;
 // desktop uses the full VirtualTable). Mirrors MobileOrderCard aesthetics.
 // =====================================================================
-function MobileLeadCard({ lead, customer, duplicateCount, isAdmin, selected, telecallers, onToggleSelect, onStatusChange, onPriorityChange, onAssign, onCallLog, onDetails, onDelete }: {
+function MobileLeadCard({ lead, customer, duplicateCount, isAdmin, selected, telecallers, onToggleSelect, onStatusChange, onPriorityChange, onAssign, onCallLog, onCallAttempt, onDetails, onDelete, cleanMode }: {
   lead: any;
   customer: any;
   duplicateCount: number;
@@ -1020,8 +1154,10 @@ function MobileLeadCard({ lead, customer, duplicateCount, isAdmin, selected, tel
   onPriorityChange: (priority: string) => void;
   onAssign: (tcId: string) => Promise<void>;
   onCallLog: () => void;
+  onCallAttempt: () => void;
   onDetails: () => void;
   onDelete: () => void | Promise<void>;
+  cleanMode?: boolean;
 }) {
   const mobile = customer?.mobile;
   return (
@@ -1122,6 +1258,7 @@ function MobileLeadCard({ lead, customer, duplicateCount, isAdmin, selected, tel
       {/* Thumb-friendly action row — Call / WhatsApp / Log Call / Details */}
       <div className="px-3 pb-3 grid grid-cols-4 gap-2">
         <a href={`tel:${mobile}`} aria-disabled={!mobile}
+          onClick={(e) => { e.stopPropagation(); onCallAttempt(); }}
           className={`flex flex-col items-center gap-0.5 py-2.5 rounded-xl bg-green-50 text-green-700 border border-green-100 active:scale-95 transition-transform ${!mobile ? 'pointer-events-none opacity-40' : ''}`}>
           <Phone size={18} />
           <span className="text-[10px] font-bold">Call</span>
@@ -1145,7 +1282,7 @@ function MobileLeadCard({ lead, customer, duplicateCount, isAdmin, selected, tel
       {isAdmin && (
         <div className="px-3 pb-2.5 -mt-1 flex justify-end">
           <button onClick={onDelete} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold text-red-600 bg-red-50 border border-red-100 active:scale-95 transition-transform">
-            <Trash2 size={11} /> Delete
+            <Trash2 size={11} /> {cleanMode ? 'Clean' : 'Delete'}
           </button>
         </div>
       )}
@@ -1496,6 +1633,79 @@ function ConfirmDeleteModal({ count, onClose, onConfirm }: {
             <button onClick={handle} disabled={busy}
               className="flex-1 py-2.5 rounded-xl font-bold text-sm text-white bg-red-600 hover:bg-red-700 transition disabled:opacity-60">
               {busy ? 'Deleting…' : 'Delete Permanently'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
+// ===== Cleanup confirmation — SAFE temporary-lead removal =====
+// Only Ring / Busy / Not Interested leads are ever removable; the worker
+// re-verifies this server-side. History (call attempts, status timeline,
+// orders, commission) is always preserved.
+function CleanupConfirmModal({ count, onClose, onConfirm }: {
+  count: number;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const handle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await onConfirm(); } finally { setBusy(false); }
+  };
+  const body = (
+    <div className="flex items-start gap-3">
+      <div className="p-2.5 rounded-full bg-amber-100 text-amber-600 shrink-0"><Trash2 size={20} /></div>
+      <div>
+        <p className="text-sm font-bold text-slate-800">Clean {count} temporary lead{count > 1 ? 's' : ''}?</p>
+        <p className="text-xs text-slate-600 mt-1.5">
+          You are about to permanently remove these temporary lead records from CRM.
+          Performance/activity history will remain safe.
+        </p>
+        <ul className="text-[11px] text-slate-500 mt-2 space-y-1 list-disc pl-4">
+          <li>Only <b>Ring / Busy / Not Interested</b> leads are removed — verified again on the server.</li>
+          <li>Interested, Follow-up / Callback, Order Booked and all order/delivery records are never touched.</li>
+          <li>Call attempts, status history, commission and performance reports are preserved.</li>
+        </ul>
+      </div>
+    </div>
+  );
+
+  return (
+    <ModalPortal>
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end md:items-center justify-center">
+        {/* ===== DESKTOP MODAL ===== */}
+        <div className="hidden md:flex bg-white rounded-2xl w-full max-w-md flex-col shadow-2xl av-zoom-in overflow-hidden">
+          <div className="p-5 border-b border-slate-100 shrink-0">
+            <h2 className="text-lg font-bold text-slate-800">Clean Temporary Leads</h2>
+          </div>
+          <div className="flex-1 overflow-y-auto av-scroll-thin p-5">{body}</div>
+          <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3 shrink-0">
+            <button onClick={onClose} className="px-5 py-2 rounded-lg font-medium text-sm text-slate-600 hover:bg-slate-200 transition">Cancel</button>
+            <button onClick={handle} disabled={busy}
+              className="px-5 py-2 rounded-lg font-bold text-sm text-white bg-red-600 hover:bg-red-700 transition disabled:opacity-60">
+              {busy ? 'Cleaning…' : 'Clean Permanently'}
+            </button>
+          </div>
+        </div>
+
+        {/* ===== MOBILE BOTTOM SHEET ===== */}
+        <div className="md:hidden bg-white w-full max-h-[85vh] rounded-t-2xl flex flex-col shadow-2xl av-slide-up overflow-hidden">
+          <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+            <div className="w-10 h-1 rounded-full bg-slate-300" />
+          </div>
+          <div className="px-4 pb-3 shrink-0">
+            <h2 className="text-base font-bold text-slate-800">Clean Temporary Leads</h2>
+          </div>
+          <div className="flex-1 overflow-y-auto av-scroll-thin px-4 pb-4">{body}</div>
+          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-3 shrink-0">
+            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl font-medium text-sm text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition">Cancel</button>
+            <button onClick={handle} disabled={busy}
+              className="flex-1 py-2.5 rounded-xl font-bold text-sm text-white bg-red-600 hover:bg-red-700 transition disabled:opacity-60">
+              {busy ? 'Cleaning…' : 'Clean Permanently'}
             </button>
           </div>
         </div>

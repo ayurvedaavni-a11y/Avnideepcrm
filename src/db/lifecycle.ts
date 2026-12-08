@@ -191,7 +191,7 @@ export function getBadgeClasses(status: string): string {
 // 'Follow-up' via statusLabel(). Everything else (Fake Lead, Duplicate,
 // NDR, fulfilment statuses, …) is admin-only.
 export const TELECALLER_STATUSES: readonly string[] = [
-  'New Lead', 'Calling', 'Ring', 'Busy', 'Interested', 'Followup',
+  'New Lead', 'Ring', 'Busy', 'Interested', 'Followup',
   'Not Interested', 'Order Booked',
 ];
 
@@ -207,7 +207,7 @@ export function statusLabel(status: string): string {
 
 /** Admin status list — the full lead workflow, unaffected by telecaller restrictions. */
 export const ADMIN_STATUSES: readonly string[] = [
-  'New Lead', 'Assigned', 'Calling', 'Interested', 'Followup', 'Callback Requested',
+  'New Lead', 'Assigned', 'Interested', 'Followup', 'Callback Requested',
   'Not Reachable', 'Busy', 'Order Confirmed', 'Order Cancelled', 'Wrong Number',
   'Duplicate Lead', 'Already Purchased', 'Delivered', 'RTO', 'Closed',
   'Order Booked', 'Not Interested', 'Fake Lead', 'Ring',

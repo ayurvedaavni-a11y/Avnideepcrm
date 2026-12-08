@@ -21,15 +21,16 @@ import { useDateFilter } from '../context/DateFilterContext';
 import { useAuth } from '../context/AuthContext';
 import { CANCELLED_OUTCOMES, FOLLOWUP_STATUSES, isConverted, isCancelledOutcome } from '../db/telecallerStats';
 import { getBadgeClasses } from '../db/lifecycle';
+import { TelecallerActivityPanel } from '../components/TelecallerActivityPanel';
 
 function StatCard({ title, value, icon: Icon, colorClass, subtitle }: any) {
   return (
-    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-      <div className={`p-4 rounded-lg ${colorClass}`}><Icon size={24} /></div>
-      <div>
-        <p className="text-sm font-medium text-slate-500">{title}</p>
-        <h3 className="text-2xl font-bold text-slate-900">{value}</h3>
-        {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+    <div className="av-glass av-card-hover p-5 rounded-2xl flex items-center gap-4">
+      <div className={`av-stat-icon p-3.5 rounded-xl ${colorClass}`}><Icon size={22} /></div>
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-slate-500 truncate">{title}</p>
+        <h3 className="text-2xl font-bold text-slate-900 leading-tight">{value}</h3>
+        {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
       </div>
     </div>
   );
@@ -80,6 +81,10 @@ export function Dashboard() {
 
   const tcData = useMemo(() => {
     const todayCalls = myCalls.filter(c => new Date(c.createdAt).toDateString() === todayStr).length;
+    // Today's confirmed orders for THIS telecaller — mirrors the Admin dashboard's
+    // existing todayConfirmed calculation (statuses 'Order Confirmed' / 'Order Booked'),
+    // scoped to this telecaller's own call logs. Reuses existing data only.
+    const todayConfirmed = myCalls.filter(c => new Date(c.createdAt).toDateString() === todayStr && (c.status === 'Order Confirmed' || c.status === 'Order Booked')).length;
     const confirmed = myLeads.filter(l => isConverted(l.status)).length;
     const cancelled = myLeads.filter(l => isCancelledOutcome(l.status)).length;
     const pending = myLeads.filter(l => FOLLOWUP_STATUSES.includes(l.status) && (!l.followupDate || l.followupDate <= todayISO)).length;
@@ -99,6 +104,7 @@ export function Dashboard() {
     return {
       assigned: myLeads.filter(l => isLeadShown(l.status)).length,
       todayCalls,
+      todayConfirmed,
       confirmed,
       cancelled,
       pending,
@@ -129,7 +135,11 @@ export function Dashboard() {
       const k = c.telecallerId || c.telecallerName;
       if (!k) continue;
       const e = byTc.get(k) || { name: c.telecallerName, confirmed: 0, calls: 0 };
-      e.calls++;
+      // CALL ATTEMPTS (bugfix): mirror the verified My Performance rule exactly —
+      // a call counts ONLY when callType === 'dialer' (CRM [Call] button opened
+      // the dialer) AND inside the same local 'Today' window the activity panel
+      // uses. Status changes / manual rows (callType !== 'dialer') never count.
+      if (c.callType === 'dialer' && new Date(c.createdAt).toDateString() === todayStr) e.calls++;
       if (c.status === 'Order Confirmed' || c.status === 'Order Booked') e.confirmed++;
       byTc.set(k, e);
     }
@@ -210,21 +220,21 @@ export function Dashboard() {
 
   // ============ TELECALLER VIEW ============
   if (!isAdmin) {
-    const statusChips = Object.entries(tcData.statusToday).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    // The 'Call Attempt' chip is replaced by 'Today's Confirmed Orders' below.
+    // Call Attempt recording/calculation itself is unchanged (dialer-only).
+    const statusChips = Object.entries(tcData.statusToday).filter(([st]) => st !== 'Call Attempt').sort((a, b) => b[1] - a[1]).slice(0, 8);
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <h1 className="text-2xl font-bold text-slate-900">Namaste, {profile?.full_name || 'Telecaller'} 👋</h1>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <StatCard title="My Assigned Leads" value={tcData.assigned} icon={Users} colorClass="bg-blue-100 text-blue-600" />
-          <StatCard title="Today's Calls" value={tcData.todayCalls} icon={PhoneCall} colorClass="bg-indigo-100 text-indigo-600" />
           <StatCard title="Confirmed Orders" value={tcData.confirmed} icon={Check} colorClass="bg-emerald-100 text-emerald-600" />
           <StatCard title="Conversion" value={`${tcData.conversionPct}%`} icon={TrendingUp} colorClass="bg-purple-100 text-purple-600" />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <StatCard title="Pending Follow-ups" value={tcData.pending} icon={Clock} colorClass="bg-amber-100 text-amber-600" subtitle="due / overdue" />
           <StatCard title="Avg Response Time" value={fmtResponse(tcData.avgResponse)} icon={TrendingUp} colorClass="bg-cyan-100 text-cyan-600" />
           <StatCard title="Cancelled / Closed" value={tcData.cancelled} icon={Ban} colorClass="bg-slate-100 text-slate-600" />
-          <StatCard title="Total Calls Logged" value={myCalls.length} icon={PhoneCall} colorClass="bg-emerald-100 text-emerald-600" />
         </div>
 
         {/* Today's performance by status */}
@@ -232,17 +242,20 @@ export function Dashboard() {
           <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
             <PhoneCall size={18} className="text-blue-600" /> Today's Performance by Status
           </h3>
-          {statusChips.length === 0 ? (
-            <p className="text-sm text-slate-400">No call logs recorded today yet.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {statusChips.map(([st, cnt]) => (
+          <div className="flex flex-wrap gap-2">
+            <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
+              Today's Confirmed Orders: {tcData.todayConfirmed}
+            </span>
+            {statusChips.length === 0 ? (
+              <span className="text-sm text-slate-400 self-center py-1">No call logs recorded today yet.</span>
+            ) : (
+              statusChips.map(([st, cnt]) => (
                 <span key={st} className={`px-3 py-1.5 rounded-full text-xs font-bold ${getBadgeClasses(st)}`}>
                   {st}: {cnt}
                 </span>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </div>
 
         {/* My leads */}
@@ -376,6 +389,13 @@ export function Dashboard() {
           </div>
         )}
       </div>
+
+      {/* ===== Telecaller Daily Performance — live day-wise per-telecaller
+           activity. Same verified data source as the Telecaller Performance
+           page (/api/performance/activity): read-only aggregation of existing
+           CRM data — call attempts (dialer only), audited status transitions
+           and order milestones. Never touches leads or orders. ===== */}
+      <TelecallerActivityPanel title="Telecaller Daily Performance" />
 
       {/* Pipeline Stats - Top Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

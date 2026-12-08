@@ -213,8 +213,52 @@ export async function logCall(input: CallLogInput): Promise<CallLogResult> {
     action: 'Call Logged',
     notes: `${input.telecallerName} called. Status: ${finalStatus}. ${note}`,
     agentName: input.telecallerName,
+    telecallerId: input.telecallerId != null ? String(input.telecallerId) : undefined,
     createdAt: now,
   });
 
+  return entry;
+}
+
+export interface CallAttemptInput {
+  leadId: number;
+  customerId?: number;
+  telecallerId?: string;
+  telecallerName: string;
+  mobile?: string;
+}
+
+/**
+ * CALL ATTEMPT (anti-manipulation-safe, Phase 2 + 10):
+ * Called the instant the telecaller presses the CRM [Call] button and the
+ * phone dialer opens. It records a call-log row marked callType='dialer' and
+ * bumps the lead's call counters, but it NEVER changes the lead status — a
+ * status change is a separate, independently audited action and can never
+ * inflate Call Attempts. Only 'dialer' rows count toward CALL ATTEMPTS and
+ * UNIQUE NUMBERS DIALED in Admin Performance.
+ */
+export async function logCallAttempt(input: CallAttemptInput): Promise<CallLogResult | null> {
+  const lead = await db.leads.get(input.leadId);
+  if (!lead) return null;
+  const now = new Date().toISOString();
+  const entry: CallLogResult & { callType?: 'dialer' | 'manual' } = {
+    leadId: input.leadId,
+    customerId: input.customerId ?? lead.customerId,
+    telecallerId: input.telecallerId,
+    telecallerName: input.telecallerName,
+    status: 'Call Attempt',
+    notes: `Dialer opened — call attempt${input.mobile ? ` to ${input.mobile}` : ''}.`,
+    callType: 'dialer',
+    createdAt: now,
+  };
+  entry.id = await db.callLogs.add(entry);
+  // Lead-level counters only (never the status) — keeps Lead Center's call
+  // stats in agreement with the Admin performance numbers.
+  await db.leads.update(input.leadId, {
+    callCount: (lead.callCount || 0) + 1,
+    lastCallAt: now,
+    firstCallAt: lead.firstCallAt || now,
+    updatedAt: now,
+  });
   return entry;
 }

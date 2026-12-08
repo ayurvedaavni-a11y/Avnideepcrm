@@ -120,7 +120,7 @@ textarea {
 /* ---------- Slim, subtle scrollbars for kanban / chips ---------- */
 .av-scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgb(203 213 225) transparent;
+  scrollbar-color: rgba(47, 107, 87, 0.35) transparent;
 }
 .av-scroll-thin::-webkit-scrollbar {
   height: 8px;
@@ -130,11 +130,11 @@ textarea {
   background: transparent;
 }
 .av-scroll-thin::-webkit-scrollbar-thumb {
-  background: rgb(203 213 225);
+  background: rgba(47, 107, 87, 0.30);
   border-radius: 9999px;
 }
 .av-scroll-thin::-webkit-scrollbar-thumb:hover {
-  background: rgb(148 163 184);
+  background: rgba(47, 107, 87, 0.48);
 }
 
 .av-scroll-none {
@@ -144,16 +144,19 @@ textarea {
   display: none;
 }
 
-/* ---------- Glassmorphism card surface ---------- */
+/* ---------- Glassmorphism card surface (Dashboard V22) ---------- */
 .av-glass {
-  background: linear-gradient(160deg, rgba(255,255,255,0.96), rgba(248,250,252,0.92));
-  backdrop-filter: blur(8px);
+  background: var(--av-glass);
+  border: 1px solid var(--av-border);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 10px 30px rgba(46, 75, 65, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 /* Drag over state — drop zone highlight */
 .av-drop-target {
-  box-shadow: inset 0 0 0 2px rgb(59 130 246 / 0.55), inset 0 0 24px rgb(59 130 246 / 0.10);
-  background: rgb(239 246 255 / 0.9) !important;
+  box-shadow: inset 0 0 0 2px rgba(47, 107, 87, 0.55), inset 0 0 24px rgba(47, 107, 87, 0.12);
+  background: rgba(191, 235, 217, 0.55) !important;
   transition: box-shadow 0.15s ease, background 0.15s ease;
 }
 
@@ -173,4 +176,216 @@ textarea {
    fixed` descendants, so portaling stays safe even with this rule. */
 body.av-modal-open main {
   overflow: hidden;
+}
+
+/* =====================================================================
+   DASHBOARD V22 — LIGHT ORGANIC GLASS THEME
+   ---------------------------------------------------------------------
+   Palette replicated from the reference video (Dashboard V22):
+     • page background : pale mint / cream      (#e9f1eb → #eef5ef)
+     • glass cards      : translucent white     (rgba white ~55-82%)
+     • sidebar          : near-black forest pill (#111a16 → #0a110e)
+     • active menu      : mint pill + dark icon (#c9f2df / #a9e9cf)
+     • deep green ribbon: forest gradient        (#2e4b41 → #223a32)
+     • accent green     : emerald                (#2f6b57)
+     • highlight accent : orange                 (#e8823c)
+   The CRM is a large mature app built with light Tailwind utilities, so the
+   theme is applied at the document root and the common light utilities are
+   re-tuned to the glass design tokens. All routes / data / logic untouched.
+   ===================================================================== */
+:root {
+  --av-bg-0: #e9f1eb;
+  --av-bg-1: #eef5ef;
+  --av-bg-2: #e4eee7;
+  --av-ink: #24322c;
+  --av-ink-soft: #54635b;
+  --av-ink-mut: #87948b;
+  --av-forest: #2e4b41;
+  --av-forest-deep: #223a32;
+  --av-emerald: #2f6b57;
+  --av-emerald-deep: #24503f;
+  --av-mint: #bfebd9;
+  --av-mint-soft: #d9f1e6;
+  --av-cyan: #d8f0f0;
+  --av-peach: #f2dbd9;
+  --av-orange: #e8823c;
+  --av-border: rgba(36, 50, 44, 0.10);
+  --av-border-strong: rgba(36, 50, 44, 0.18);
+  --av-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.55));
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  color: var(--av-ink);
+  color-scheme: light;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--av-bg-0);
+  background-image:
+    radial-gradient(1000px 680px at 6% -12%, rgba(191, 235, 217, 0.75), transparent 60%),
+    radial-gradient(900px 640px at 104% -6%, rgba(216, 240, 240, 0.80), transparent 55%),
+    radial-gradient(1000px 760px at 50% 120%, rgba(217, 241, 230, 0.70), transparent 62%),
+    linear-gradient(160deg, #eef5ef 0%, #e6f0ea 48%, #ebf3ee 100%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4 {
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: rgba(191, 235, 217, 0.9);
+  color: #16352a;
+}
+
+/* ---- Soft ambient glow helpers ---- */
+.av-app {
+  background:
+    radial-gradient(760px 520px at 10% -10%, rgba(191, 235, 217, 0.45), transparent 62%),
+    radial-gradient(680px 520px at 98% 0%, rgba(216, 240, 240, 0.40), transparent 60%),
+    transparent;
+}
+
+.av-glass-strong {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.62));
+  border: 1px solid var(--av-border-strong);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 16px 44px rgba(46, 75, 65, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.80);
+}
+
+.av-card-hover {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.av-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 46px rgba(46, 75, 65, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  border-color: var(--av-border-strong);
+}
+
+.av-stat-icon {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.90), rgba(191, 235, 217, 0.55)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.80), 0 6px 16px rgba(46, 75, 65, 0.10);
+}
+
+.av-glow-text {
+  background: linear-gradient(90deg, #d9f1e6 0%, #a9e9cf 55%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---- Sidebar — near-black forest pill, like the reference ---- */
+.av-sidebar {
+  background: linear-gradient(180deg, #111a16 0%, #0a110e 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 10px 0 40px rgba(20, 40, 32, 0.18);
+}
+.av-sidebar .text-slate-300 { color: #c7d3cd !important; }
+.av-sidebar .text-slate-400 { color: #9fb0a8 !important; }
+.av-sidebar .text-slate-500 { color: #7f938a !important; }
+.av-sidebar .text-slate-600 { color: #6a7d74 !important; }
+
+.av-nav-active {
+  background: linear-gradient(135deg, #c9f2df 0%, #a9e9cf 100%) !important;
+  color: #16352a !important;
+  box-shadow: 0 8px 20px rgba(47, 107, 87, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.70);
+}
+.av-nav-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #2f6b57, #67e8f9);
+  box-shadow: 0 0 12px rgba(47, 107, 87, 0.80);
+}
+
+/* ---- Form fields (light glass) ---- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  color: var(--av-ink) !important;
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(36, 50, 44, 0.16) !important;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--av-ink-mut) !important;
+}
+select option {
+  background-color: #ffffff;
+  color: var(--av-ink);
+}
+
+/* ---- Re-map common light surfaces to mint / glass ---- */
+.bg-white {
+  background: var(--av-glass) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.bg-slate-50,
+.bg-gray-50 {
+  background-color: rgba(233, 243, 237, 0.75) !important;
+}
+.bg-slate-100,
+.bg-gray-100 {
+  background-color: rgba(222, 238, 229, 0.90) !important;
+}
+.bg-slate-200,
+.bg-gray-200 {
+  background-color: #d5e6db !important;
+}
+
+/* Primary "dark" buttons become the deep forest gradient */
+.bg-slate-900,
+.bg-gray-900 {
+  background: linear-gradient(135deg, #2f6b57 0%, #24503f 100%) !important;
+  color: #f2fbf6;
+  box-shadow: 0 10px 24px rgba(36, 80, 63, 0.30);
+}
+
+/* ---- Text — green-charcoal headings, keep muted tails ---- */
+.text-slate-900,
+.text-slate-800,
+.text-slate-700,
+.text-gray-900,
+.text-gray-800,
+.text-gray-700 {
+  color: var(--av-ink) !important;
+}
+
+/* ---- Borders ---- */
+.border-slate-100,
+.border-slate-200,
+.border-slate-300,
+.border-gray-100,
+.border-gray-200,
+.border-gray-300 {
+  border-color: var(--av-border) !important;
+}
+
+.divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+.divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--av-border) !important;
+}
+
+/* ---- Hover surfaces (mint tint, never pure white flash) ---- */
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-slate-200:hover,
+.hover\:bg-gray-50:hover,
+.hover\:bg-gray-100:hover {
+  background-color: rgba(191, 235, 217, 0.42) !important;
 }

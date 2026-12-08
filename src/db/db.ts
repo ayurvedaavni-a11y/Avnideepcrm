@@ -73,6 +73,14 @@ export interface CallLogEntry {
   reminderReason?: string;
   /** Call duration in seconds (telecaller-entered after a call). */
   durationSec?: number;
+  /**
+   * How this call record was created:
+   *   'dialer' = the CRM [Call] button opened the phone dialer (CALL ATTEMPT).
+   *   'manual' = the telecaller used the "Log Call" form after a conversation.
+   * Only 'dialer' records count toward CALL ATTEMPTS / UNIQUE NUMBERS DIALED.
+   * Status changes NEVER create call records (anti-manipulation rule).
+   */
+  callType?: 'dialer' | 'manual';
   createdAt: string;
 }
 
@@ -143,6 +151,8 @@ export interface TimelineLog {
   statusTo?: string;
   notes?: string;
   agentName?: string;
+  /** Telecaller user id who performed the action (robust day-wise attribution). */
+  telecallerId?: string;
   createdAt: string;
 }
 
@@ -378,6 +388,12 @@ export class CRMDatabase extends Dexie {
       callLogs: '++id, leadId, customerId, telecallerId, status, createdAt',
       syncMap: '++id, [localTable+localId], [localTable+cloudId]',
       syncQueue: '++id, table, createdAt',
+    });
+
+    // v14 — additive: index callType on call logs so day-wise CALL ATTEMPT
+    // aggregation (dialer-only) can use the index. No existing data is touched.
+    this.version(14).stores({
+      callLogs: '++id, leadId, customerId, telecallerId, status, createdAt, callType',
     });
   }
 }

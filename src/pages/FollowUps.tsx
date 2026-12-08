@@ -192,7 +192,8 @@ export function FollowUps() {
         notes: extraData?.notes || '',
         followupDate: extraData?.followupDate || lead.followupDate,
         followupTime: extraData?.followupTime || lead.followupTime,
-        agentName: 'Admin',
+        agentName: authProfile?.full_name || 'Admin',
+        telecallerId: authProfile?.id != null ? String(authProfile.id) : undefined,
       });
 
       // Log in SpaceLFollowup table

@@ -2,9 +2,11 @@
 // of truth = /api/performance, computed via SQL from crm_orders in D1).
 // Admin sees the whole team; a telecaller sees only their own numbers.
 // Commission = Delivered Amount × commission_rate (Delivered orders only).
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../db/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { TelecallerActivityPanel, TelecallerActivityPanelHandle } from '../components/TelecallerActivityPanel';
+import { syncNow } from '../db/onlineSync';
 import TrendingUp from 'lucide-react/dist/esm/icons/trending-up'
 import Wallet from 'lucide-react/dist/esm/icons/wallet'
 import PhoneCall from 'lucide-react/dist/esm/icons/phone-call'
@@ -87,6 +89,24 @@ export function TelecallerPerformance() {
 
   useEffect(() => { void load(); }, []);
 
+  // TOP REFRESH (single source of truth): 1) flush the local->cloud sync queue
+  // so actions made moments ago on a telecaller device are already on D1 (this
+  // is why a browser reload appeared to work — it re-flushed the queue), 2)
+  // re-fetch the commission/performance aggregate for the cards + table, and
+  // 3) refresh the Live Telecaller Activity panel through its own handle. No
+  // browser reload, no logout, no IndexedDB wipe.
+  const activityRef = useRef<TelecallerActivityPanelHandle>(null);
+  const refreshAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      await syncNow().catch(() => {});
+      await load();
+      await activityRef.current?.refresh();
+    } finally {
+      setLoading(false);
+    }
+  }, [load]);
+
   // Telecaller self-view: show only own row (API already scopes to own data).
   const rows = isAdmin ? members : members.filter(m => m.telecallerId === profile?.id);
 
@@ -117,7 +137,7 @@ export function TelecallerPerformance() {
             Commission is only on <span className="font-bold text-emerald-600">Delivered Orders</span> · Current rate: <span className="font-bold">{rate}%</span>
           </p>
         </div>
-        <button onClick={load} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition shadow-sm">
+        <button onClick={() => void refreshAll()} className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition shadow-sm">
           {loading ? 'Loading…' : '↻ Refresh'}
         </button>
       </div>
@@ -127,6 +147,12 @@ export function TelecallerPerformance() {
           {error} {!isAdmin && '— Ask the admin to set the commission rate.'}
         </div>
       )}
+
+      {/* ===== REAL-TIME DAY-WISE TELECALLER ACTIVITY (ADMIN ONLY) ===== */}
+      {/* Team-wide Live Telecaller Activity is visible ONLY to admins; a telecaller
+          never sees other telecallers' activity here. Server-side, the activity
+          endpoint additionally scopes a telecaller's feed to their own rows. */}
+      {isAdmin && <TelecallerActivityPanel ref={activityRef} title="Live Telecaller Activity" />}
 
       {/* ===== Business summary cards ===== */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">

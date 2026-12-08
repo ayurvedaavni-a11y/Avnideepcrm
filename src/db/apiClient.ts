@@ -155,6 +155,12 @@ export const api = {
     request<{ ok: boolean }>('/api/sync/delete', { method: 'POST', body: { table, id } }),
   deleteBulk: (table: string, ids: number[]) =>
     request<{ ok: boolean; deleted: number }>('/api/sync/delete-bulk', { method: 'POST', body: { table, ids } }),
+
+  // SAFE Cleanup bucket delete (admin): ONLY Ring / Busy / Not Interested leads
+  // are removed server-side (anything else is skipped). Timeline/call logs/
+  // orders/commission history is never touched.
+  cleanupLeads: (ids: number[]) =>
+    request<{ ok: boolean; deleted: number; skipped: number; deletedIds: number[] }>('/api/leads/cleanup', { method: 'POST', body: { ids } }),
   pullAll: (tables: string[], opts?: { since?: string; deletedSince?: string }) => {
     let q = `/api/sync/pull?tables=${encodeURIComponent(tables.join(','))}`;
     if (opts?.since) q += `&since=${encodeURIComponent(opts.since)}`;
@@ -192,4 +198,41 @@ export const api = {
     request<{ ok: boolean }>('/api/settings', { method: 'PATCH', body: { key, value } }),
   getPerformance: () =>
     request<{ rate: number; members: any[] }>('/api/performance'),
+
+  // ---- day-wise telecaller ACTIVITY (real-time admin performance) ----
+  // Lightweight targeted aggregate — NOT a database sync. Polled by the
+  // Performance page while visible; never touches the Lead Center / sync.
+  performanceActivity: (opts: { from: string; to: string; memberId?: string }) => {
+    let q = `/api/performance/activity?from=${encodeURIComponent(opts.from)}&to=${encodeURIComponent(opts.to)}`;
+    if (opts.memberId) q += `&memberId=${encodeURIComponent(opts.memberId)}`;
+    return request<{
+      from: string;
+      to: string;
+      isDetail: boolean;
+      members: Array<{
+        telecallerId: string;
+        telecallerName: string;
+        mobile?: string;
+        assigned: number;
+        callAttempts: number;
+        uniqueNumbers: number;
+        statusTransitions: Record<string, number>;
+        statusSnapshot: Record<string, number>;
+        orders: { booked: number; confirmed: number; delivered: number; rto: number; cancelled: number; shipped: number };
+      }>;
+      recentActivity: Array<{
+        kind: string;
+        at: string;
+        action: string;
+        statusFrom?: string;
+        statusTo?: string;
+        notes?: string;
+        agentName: string;
+        telecallerId?: string;
+        customerName: string;
+        mobile?: string;
+        leadId?: number;
+      }>;
+    }>(q);
+  },
 };

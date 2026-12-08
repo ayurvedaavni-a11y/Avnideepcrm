@@ -289,35 +289,58 @@ export function Customers() {
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="text-blue-600" size={24} /> All Customers
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2 font-[Space_Grotesk]">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 shadow-lg shadow-emerald-900/20">
+              <Users size={18} className="text-white" />
+            </span>
+            All Customers
           </h1>
           <p className="text-sm text-slate-500">
             Master customer database — {allCustomers.length} unique customers · {allOrders.length} total orders
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              id="customer-search"
-              name="customer-search"
-              aria-label="Search customers"
-              type="text"
-              autoComplete="search"
-              placeholder="Search by name or mobile..."
-              value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setPage(0); }}
-              className="pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm w-72 outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
+          <input
+            id="customer-search"
+            name="customer-search"
+            aria-label="Search customers"
+            type="text"
+            autoComplete="search"
+            placeholder="Search by name, mobile or order #..."
+            value={searchTerm}
+            onChange={(e) => { setSearchTerm(e.target.value); setPage(0); }}
+            className="pl-9 pr-4 py-2.5 border border-black/10 rounded-xl text-sm w-full sm:w-80 bg-white/80 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/50 transition"
+          />
         </div>
       </div>
 
+      {/* Premium statistics cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { key: 'all', label: 'Total Customers', icon: Users, count: filterCounts.all || 0, accent: 'text-emerald-600', grad: 'from-emerald-500/20 to-emerald-500/5' },
+          { key: 'vip', label: 'VIP Customers', icon: Star, count: filterCounts.vip || 0, accent: 'text-amber-600', grad: 'from-amber-500/20 to-amber-500/5' },
+          { key: 'repeat', label: 'Repeat Buyers', icon: Repeat, count: filterCounts.repeat || 0, accent: 'text-sky-600', grad: 'from-sky-500/20 to-sky-500/5' },
+          { key: 'fake', label: 'High Risk / Fake', icon: ShieldAlert, count: filterCounts.fake || 0, accent: 'text-rose-600', grad: 'from-rose-500/20 to-rose-500/5' },
+        ].map((s) => (
+          <button
+            key={s.key}
+            onClick={() => { setActiveFilter(s.key); setPage(0); }}
+            className="av-glass av-card-hover rounded-2xl p-4 text-left"
+          >
+            <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${s.grad} ring-1 ring-white/10 mb-3`}>
+              <s.icon size={20} className={s.accent} />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 leading-none">{s.count.toLocaleString()}</div>
+            <div className="text-[11px] font-medium text-slate-500 mt-1">{s.label}</div>
+          </button>
+        ))}
+      </div>
+
       {/* Filter Tabs */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-2 overflow-x-auto">
+      <div className="av-glass rounded-2xl p-2 overflow-x-auto av-scroll-none">
         <div className="flex gap-1.5 min-w-max">
           {FILTERS.map(f => {
             const count = filterCounts[f.key] || 0;
@@ -326,10 +349,10 @@ export function Customers() {
               <button
                 key={f.key}
                 onClick={() => { setActiveFilter(f.key); setPage(0); }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 whitespace-nowrap ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all duration-200 whitespace-nowrap ${
                   isActive
-                    ? `${f.activeBg} text-white shadow-md`
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-lg shadow-emerald-900/25'
+                    : 'text-slate-600 hover:bg-emerald-50/70 hover:text-emerald-800'
                 }`}
               >
                 <f.icon size={16} />
@@ -356,7 +379,7 @@ export function Customers() {
             <button
               onClick={() => setPage(Math.max(0, safePage - 1))}
               disabled={safePage === 0}
-              className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 rounded-lg border border-black/10 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition"
             >
               <ChevronLeft size={16} />
             </button>
@@ -366,7 +389,7 @@ export function Customers() {
             <button
               onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
               disabled={safePage >= totalPages - 1}
-              className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="p-1.5 rounded-lg border border-black/10 bg-white/70 text-slate-600 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition"
             >
               <ChevronRight size={16} />
             </button>
@@ -399,7 +422,7 @@ export function Customers() {
       {/* ===== MOBILE: customer cards (desktop table hidden) ===== */}
       <div className="md:hidden space-y-2.5">
         {paginatedCustomers.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-12 text-slate-400 bg-white rounded-xl border border-slate-200">
+          <div className="flex flex-col items-center justify-center py-12 text-slate-400 av-glass rounded-2xl">
             <Users size={36} className="text-slate-300 mb-2" />
             <p className="font-medium text-sm">No customers found</p>
           </div>
@@ -415,7 +438,7 @@ export function Customers() {
           const firstDate = ot?.firstDate || customer.createdAt;
           const lastDate = ot?.lastDate || customer.lastOrderDate || null;
           return (
-            <div key={customer.id} className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden av-fade-in">
+            <div key={customer.id} className="av-glass av-card-hover rounded-2xl overflow-hidden av-fade-in">
               <div className="px-3.5 pt-3 pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -479,7 +502,7 @@ export function Customers() {
           <button
             onClick={() => setPage(Math.max(0, safePage - 1))}
             disabled={safePage === 0}
-            className="flex items-center gap-1 px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className="flex items-center gap-1 px-4 py-2 rounded-xl border border-black/10 bg-white/70 text-slate-600 text-sm font-medium hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             <ChevronLeft size={16} /> Previous
           </button>
@@ -489,7 +512,7 @@ export function Customers() {
           <button
             onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
             disabled={safePage >= totalPages - 1}
-            className="flex items-center gap-1 px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className="flex items-center gap-1 px-4 py-2 rounded-xl border border-black/10 bg-white/70 text-slate-600 text-sm font-medium hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             Next <ChevronRight size={16} />
           </button>

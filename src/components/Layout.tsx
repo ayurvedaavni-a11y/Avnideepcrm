@@ -5,6 +5,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { GlobalSearchAndNav } from './GlobalSearchAndNav';
 import { GlobalDateFilter } from './DateRangeFilter';
 import { PushNotificationManager } from './PushNotificationManager';
+import { PageTransition } from './PageTransition';
 
 // All modules including Dashboard and Analytics now support the global date filter
 const DATE_FILTER_ENABLED_ROUTES = [
@@ -35,15 +36,15 @@ export function Layout() {
     // min-w-0 on the content column lets wide children (tables/boards) scroll
     // INSIDE their own overflow container instead of pushing the whole page
     // horizontally — root cause of mobile horizontal page overflow.
-    <div className="flex av-shell-height bg-slate-50 overflow-hidden font-sans text-slate-900">
+    <div className="av-app flex av-shell-height overflow-hidden font-sans">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 av-shell-height overflow-hidden">
         <GlobalSearchAndNav />
-        {/* Global Date Filter Bar — compact single row */}
+        {/* Global Date Filter Bar — compact single row, glass surface */}
         {showDateFilter && (
-          <div className="bg-white border-b border-slate-200 px-2.5 sm:px-4 lg:px-6 py-1.5 flex items-center gap-2 z-10">
+          <div className="border-b border-black/5 bg-white/60 backdrop-blur-xl px-2.5 sm:px-4 lg:px-6 py-1.5 flex items-center gap-2 z-10">
             <GlobalDateFilter />
-            <div className="text-xs text-slate-400 hidden md:inline">
+            <div className="text-xs text-slate-500 hidden md:inline">
               All lists, counters, search, and exports respect this date range.
             </div>
           </div>
@@ -56,12 +57,13 @@ export function Layout() {
             header (z-10). Dropdowns are NOT trapped by it — the shared
             <Popover/> portals to document.body, escaping this context (see
             Popover.tsx + index.css layering). Do not remove z-0 here. */}
-        <main className="relative z-0 flex-1 overflow-y-auto bg-slate-50 min-h-0">
+        <main className="relative z-0 flex-1 overflow-y-auto min-h-0">
           <ErrorBoundary>
-            {/* Compact paddings: mobile p-2.5, desktop p-6. The old pb-24
-                (96px) reserved space for a bottom nav that does not exist. */}
+            {/* Compact paddings: mobile p-2.5, desktop p-6. */}
             <div className="p-2.5 sm:p-4 lg:p-6 max-w-7xl mx-auto pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              <Outlet />
+              <PageTransition routeKey={location.pathname}>
+                <Outlet />
+              </PageTransition>
             </div>
           </ErrorBoundary>
         </main>

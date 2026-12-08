@@ -197,17 +197,17 @@ export const GlobalSearchAndNav = memo(function GlobalSearchAndNav() {
 
       {/* Compact top bar — minimal vertical footprint so pages get the maximum
           viewport. Hamburger (mobile) + search + notification/profile. */}
-      <div className="bg-white border-b border-slate-200 px-2.5 sm:px-4 lg:px-6 py-2 lg:py-2.5 flex justify-between items-center gap-2 sm:gap-3 z-10 sticky top-0 shrink-0">
+      <div className="bg-gradient-to-r from-[#2e4b41] to-[#223a32] border-b border-black/10 shadow-[0_6px_22px_rgba(34,58,50,0.22)] px-2.5 sm:px-4 lg:px-6 py-2 lg:py-2.5 flex justify-between items-center gap-2 sm:gap-3 z-10 sticky top-0 shrink-0">
         <button
           onClick={() => window.dispatchEvent(new CustomEvent('crm:toggle-sidebar'))}
-          className="lg:hidden p-1.5 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 transition shrink-0"
+          className="lg:hidden p-1.5 -ml-1 rounded-lg text-white/80 hover:bg-white/15 transition shrink-0"
           aria-label="Menu"
         >
           <Menu size={20} />
         </button>
         <div className="relative w-full min-w-0 sm:w-72 lg:w-96" ref={searchAnchorRef}>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+          <div className="relative group">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700/60 group-focus-within:text-emerald-600 transition" size={18} />
             <input 
               id="global-search"
               name="global-search"
@@ -218,7 +218,7 @@ export const GlobalSearchAndNav = memo(function GlobalSearchAndNav() {
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setIsSearchOpen(true); }}
               onFocus={() => setIsSearchOpen(true)}
-              className="pl-9 pr-3.5 py-1.5 text-sm border border-slate-300 rounded-lg w-full focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50"
+              className="pl-9 pr-3.5 py-1.5 text-sm border border-black/5 rounded-xl w-full bg-white/95 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/60 focus:border-emerald-400/60 transition"
             />
           </div>
         </div>
@@ -261,7 +261,7 @@ export const GlobalSearchAndNav = memo(function GlobalSearchAndNav() {
 
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <NotificationBell />
-          <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-bold text-sm ring-1 ring-white/25 shadow-lg shadow-emerald-950/30">
             AD
           </div>
         </div>

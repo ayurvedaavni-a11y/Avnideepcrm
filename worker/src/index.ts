@@ -651,6 +651,19 @@ async function handlePush(env: Env, request: Request, user: Record<string, any> 
   for (const b of def.booleans || []) {
     if (data[b] !== undefined) data[b] = data[b] ? 1 : 0;
   }
+  // CALL LOG RULES — anti-manipulation: call_type may only carry the two known
+  // markers ('dialer' = the CRM Call button opened the dialer → CALL ATTEMPT,
+  // 'manual' = the Log Call form). Any other value is stripped by the generic
+  // sync endpoint, so an invented marker can never reach D1. The structural
+  // protection is that ONLY the CRM [Call] button ever creates 'dialer' rows
+  // in the app, and status changes NEVER create call_logs rows at all (they
+  // write crm_timeline_logs instead), so a status update can never inflate
+  // call attempts. NOTE: the sync endpoint trusts 'dialer' coming from the
+  // app client, matching the existing trust model for call logs generally.
+  if (table === 'crm_call_logs' && data.call_type !== undefined && data.call_type !== null) {
+    const t = String(data.call_type);
+    if (t !== 'dialer' && t !== 'manual') delete data.call_type;
+  }
   // SERVER-SIDE OWNERSHIP + FIELD RESTRICTIONS for telecallers:
   //  - may only UPDATE leads already assigned to them (403 otherwise),
   //  - any NEW lead they create is auto-assigned to themselves,
@@ -943,6 +956,105 @@ async function handleDeleteBulk(env: Env, request: Request, user: Record<string,
   return json({ ok: true, deleted });
 }
 
+// ---------------------------------------------------------------------
+// CLEANUP BUCKET DELETE (admin) — SAFE lead cleanup.
+//
+// Only leads whose CURRENT status is Ring / Busy / Not Interested can ever
+// be removed. Hard safety rules enforced server-side:
+//   * Anything else (Interested, Follow-up/Callback, Order Booked, Delivered,
+//     RTO, Cancelled, ...) is NEVER deleted — the API reports it as skipped.
+//   * A lead that has an order (crm_orders.lead_id) is NEVER deleted.
+//   * The customer row is deleted ONLY when it has no orders and no other
+//     remaining leads reference it.
+//   * PERFORMANCE HISTORY IS PRESERVED: crm_timeline_logs, crm_call_logs,
+//     crm_orders, invoices, payments and commission data are NEVER deleted,
+//     so the activity/performance dashboard keeps its historical numbers.
+//   * Every removal is tombstoned (other devices drop the row on next pull)
+//     and audited in the timeline (who/what/when).
+// ---------------------------------------------------------------------
+async function handleLeadCleanup(env: Env, request: Request, user: Record<string, any> | null): Promise<Response> {
+  const denied = requireAuth(user);
+  if (denied) return denied;
+  if (user && user.role !== 'admin') return json({ error: 'Forbidden — admin only' }, 403);
+  const body = await readJson(request);
+  const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+  if (!ids.length) return json({ error: 'ids required' }, 400);
+
+  const now = new Date().toISOString();
+  const actor = String((user as any)?.full_name || 'Admin');
+  let deleted = 0;
+  let skipped = 0;
+  const deletedIds: number[] = [];
+
+  // Chunked metadata read (D1 limits ~100 bound params per statement).
+  const rows: Record<string, any>[] = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const inList = chunk.map(() => '?').join(', ');
+    const part = (await env.DB.prepare(
+      `SELECT id, customer_id, status, customer_name FROM crm_leads WHERE id IN (${inList})`
+    ).bind(...chunk).all()).results as Record<string, any>[];
+    rows.push(...part);
+  }
+
+  const cleanedCustomerIds = new Set<number>();
+
+  for (const r of rows) {
+    // SAFETY RULES ARE INSIDE THE DELETE ITSELF (race-proof):
+    //   * status must still be Ring / Busy / Not Interested at delete time
+    //   * the lead must still have NO order at delete time
+    // A lead moved to Interested / Follow-up / Order Booked (or given an
+    // order) between the metadata read and this DELETE simply matches 0 rows.
+    const status = String(r.status || '');
+    const del = await env.DB.prepare(
+      `DELETE FROM crm_leads
+        WHERE id = ?
+          AND status IN ('Ring', 'Busy', 'Not Interested')
+          AND NOT EXISTS (SELECT 1 FROM crm_orders WHERE lead_id = crm_leads.id)`
+    ).bind(r.id).run();
+    if (Number((del.meta as any)?.changes ?? 0) > 0) {
+      deleted++;
+      deletedIds.push(Number(r.id));
+      const cid = Number(r.customer_id || 0);
+      if (cid > 0) cleanedCustomerIds.add(cid);
+      try {
+        // tombstone + audit atomically (batch): a tombstone is ONLY written
+        // for a row that was actually deleted, so other devices never receive
+        // a spurious deletion for a lead we were told to skip.
+        await env.DB.batch([
+          env.DB.prepare('INSERT INTO crm_sync_tombstones (tbl, row_id, deleted_at) VALUES (?, ?, ?)')
+            .bind('crm_leads', Number(r.id), now),
+          env.DB.prepare(
+            `INSERT INTO crm_timeline_logs (customer_id, entity_type, entity_id, action, notes, agent_name, created_at)
+             VALUES (?, 'Lead', ?, 'Lead Cleaned', ?, ?, ?)`
+          ).bind(cid, Number(r.id),
+            `Temporary lead ${String(r.customer_name || '')} (id ${r.id}) cleaned by ${actor}. Status was ${status}. Performance history preserved.`,
+            actor, now),
+        ]);
+      } catch { /* audit best-effort — never blocks cleanup */ }
+    } else {
+      skipped++;
+    }
+  }
+
+  // SAFE customer removal: only when the customer has NO orders and NO other
+  // remaining leads reference it. Customers with order/history stay forever.
+  for (const cid of cleanedCustomerIds) {
+    const orderRef = await env.DB.prepare('SELECT 1 FROM crm_orders WHERE customer_id = ? LIMIT 1').bind(cid).first();
+    const leadRef = await env.DB.prepare('SELECT 1 FROM crm_leads WHERE customer_id = ? LIMIT 1').bind(cid).first();
+    if (orderRef || leadRef) continue;
+    const del = await env.DB.prepare('DELETE FROM crm_customers WHERE id = ?').bind(cid).run();
+    if (Number((del.meta as any)?.changes ?? 0) > 0) {
+      try {
+        await env.DB.prepare('INSERT INTO crm_sync_tombstones (tbl, row_id, deleted_at) VALUES (?, ?, ?)')
+          .bind('crm_customers', cid, now).run();
+      } catch { /* best-effort */ }
+    }
+  }
+
+  return json({ ok: true, deleted, skipped, deletedIds });
+}
+
 async function handlePull(env: Env, _request: Request, user: Record<string, any> | null, url: URL): Promise<Response> {
   const denied = requireAuth(user);
   if (denied) return denied;
@@ -1183,9 +1295,21 @@ async function handlePerformance(env: Env, _request: Request, user: Record<strin
     const weekly = Number(a.weekly_amount ?? 0);
     const monthly = Number(a.monthly_amount ?? 0);
     // Calls + follow-ups + conversion from call logs / leads.
-    const callsRow = await env.DB.prepare(
-      "SELECT COUNT(*) AS calls, COALESCE(SUM(duration_sec), 0) AS total_sec FROM crm_call_logs WHERE telecaller_id = ?"
-    ).bind(uid).first();
+    // Dialer CALL ATTEMPTS are excluded so this legacy count keeps its
+    // historical meaning (manual Log Call entries only). If migration 0009
+    // has not been applied yet (worker deployed first), the call_type
+    // reference would fail — fall back to the unfiltered count so the
+    // commission page never 500s during a bad deploy order.
+    let callsRow: Record<string, any> | null = null;
+    try {
+      callsRow = (await env.DB.prepare(
+        "SELECT COUNT(*) AS calls, COALESCE(SUM(duration_sec), 0) AS total_sec FROM crm_call_logs WHERE telecaller_id = ? AND (call_type IS NULL OR call_type != 'dialer')"
+      ).bind(uid).first()) as Record<string, any> | null;
+    } catch {
+      callsRow = (await env.DB.prepare(
+        "SELECT COUNT(*) AS calls, COALESCE(SUM(duration_sec), 0) AS total_sec FROM crm_call_logs WHERE telecaller_id = ?"
+      ).bind(uid).first()) as Record<string, any> | null;
+    }
     // ACTIVE assigned leads only (terminal/order statuses leave the pipeline —
     // matches the telecaller's Lead Center active view, so counts always agree).
     const leadRow = await env.DB.prepare(
@@ -1223,6 +1347,212 @@ async function handlePerformance(env: Env, _request: Request, user: Record<strin
     });
   }
   return json({ rate: commissionRate * 100, members: out });
+}
+
+// ---------------------------------------------------------------------
+// telecaller ACTIVITY + DAY-WISE PERFORMANCE (real-time admin view)
+// ---------------------------------------------------------------------
+// Aggregates, purely from the live D1 tables, per telecaller for any date
+// range supplied by the client (Today / Yesterday / Last 7 / This Month /
+// Custom). NOTHING is hardcoded — every number is a COUNT over real rows:
+//   - CALL ATTEMPTS      = crm_call_logs rows with call_type='dialer'. Only
+//                          the CRM [Call] button creates these; status changes
+//                          NEVER create call log rows (anti-manipulation).
+//   - UNIQUE NUMBERS     = distinct customer mobile among those attempts.
+//   - statusTransitions  = crm_timeline_logs 'Lead Status Change' events INTO
+//                          each status during the range (auditable history).
+//   - statusSnapshot     = CURRENT status distribution of the telecaller's
+//                          assigned leads (not range-dependent) — kept separate
+//                          from transitions so "Interested Today" is never
+//                          mixed with "Currently Interested".
+//   - orders.*           = real order rows attributed by the immutable
+//                          booked_by (exactly like the commission engine).
+//   - recentActivity     = who / what / when / on which lead (audit trail).
+async function handlePerformanceActivity(env: Env, _request: Request, user: Record<string, any> | null, url: URL): Promise<Response> {
+  const denied = requireAuth(user);
+  if (denied) return denied;
+  const isAdmin = user!.role === 'admin';
+  let from = String(url.searchParams.get('from') || '');
+  let to = String(url.searchParams.get('to') || '');
+  if (!from || Number.isNaN(Date.parse(from))) from = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  if (!to || Number.isNaN(Date.parse(to))) to = new Date().toISOString();
+  if (new Date(from).getTime() > new Date(to).getTime()) { const t = from; from = to; to = t; }
+  // ROLE SECURITY (bugfix): the activity endpoint is STRICTLY self-scoped for
+  // telecallers — they can never request another member's detail and the
+  // recent-activity feed below is filtered to their own rows only. Admins keep
+  // the optional memberId filter (team view). This is server-side enforcement,
+  // not just UI hiding.
+  const memberFilter = isAdmin
+    ? String(url.searchParams.get('memberId') || '').trim()
+    : String(user!.id);
+
+  // 1) members — admin sees the whole team, a telecaller sees only themselves.
+  const members = isAdmin
+    ? (await env.DB.prepare("SELECT id, full_name, mobile FROM users WHERE role = 'telecaller' ORDER BY full_name").all()).results as Record<string, any>[]
+    : [{ id: user!.id, full_name: user!.full_name, mobile: user!.mobile }];
+
+  // 2) CALL ATTEMPTS + UNIQUE NUMBERS DIALED (range) — only dialer rows.
+  const callRow = await env.DB.prepare(
+    `SELECT cl.telecaller_id AS uid,
+            COUNT(*) AS attempts,
+            COUNT(DISTINCT COALESCE(c.mobile, '')) AS unique_numbers
+     FROM crm_call_logs cl
+     LEFT JOIN crm_customers c ON c.id = cl.customer_id
+     WHERE cl.call_type = 'dialer' AND cl.created_at BETWEEN ? AND ?
+     GROUP BY cl.telecaller_id`
+  ).bind(from, to).all();
+  const callMap = new Map<string, { attempts: number; unique: number }>();
+  for (const r of (callRow.results || []) as Record<string, any>[]) {
+    const uid = String(r.uid ?? '');
+    if (!uid) continue;
+    callMap.set(uid, { attempts: Number(r.attempts ?? 0), unique: Number(r.unique_numbers ?? 0) });
+  }
+
+  // 3) STATUS TRANSITIONS INTO each status (range). Only 'Lead Status Change'
+  //    rows count, so a call-logged outcome can never double count (logCall
+  //    also writes a 'Call Logged' row carrying the same status_to). Legacy
+  //    rows without telecaller_id fall back to a name->user join (grouped by
+  //    name so a duplicate full_name can never multiply the count).
+  const statusRow = await env.DB.prepare(
+    `SELECT COALESCE(t.telecaller_id, CAST(u.id AS TEXT)) AS uid, t.status_to AS s, COUNT(*) AS n
+     FROM crm_timeline_logs t
+     LEFT JOIN (SELECT id, full_name FROM users WHERE role = 'telecaller' GROUP BY full_name) u
+       ON t.telecaller_id IS NULL AND u.full_name = t.agent_name
+     WHERE t.created_at BETWEEN ? AND ?
+       AND t.entity_type = 'Lead' AND t.action = 'Lead Status Change'
+       AND t.status_to IS NOT NULL AND t.status_to <> ''
+     GROUP BY uid, s`
+  ).bind(from, to).all();
+  const transitionMap = new Map<string, Record<string, number>>();
+  for (const r of (statusRow.results || []) as Record<string, any>[]) {
+    const uid = String(r.uid ?? '');
+    if (!uid) continue;
+    const m = transitionMap.get(uid) || {};
+    m[String(r.s)] = (m[String(r.s)] || 0) + Number(r.n ?? 0);
+    transitionMap.set(uid, m);
+  }
+
+  // 4) CURRENT status snapshot of each telecaller's assigned leads — what the
+  //    leads look like RIGHT NOW, independent of the selected range.
+  const snapshotRow = await env.DB.prepare(
+    `SELECT assigned_to AS uid, status AS s, COUNT(*) AS n
+     FROM crm_leads
+     WHERE assigned_to IS NOT NULL AND assigned_to <> '' AND assigned_to <> '0'
+     GROUP BY assigned_to, status`
+  ).all();
+  const snapshotMap = new Map<string, Record<string, number>>();
+  for (const r of (snapshotRow.results || []) as Record<string, any>[]) {
+    const uid = String(r.uid ?? '');
+    snapshotMap.set(uid, { ...(snapshotMap.get(uid) || {}), [String(r.s)]: Number(r.n ?? 0) });
+  }
+
+  // 5) ORDERS — booked (created in range), delivered (delivered_at in range,
+  //    commission-consistent), confirmed / rto / cancelled (timeline status_to
+  //    transitions in range) — all attributed via the immutable booked_by.
+  const orderAgg = await env.DB.prepare(
+    `SELECT booked_by AS uid,
+            SUM(CASE WHEN created_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS booked,
+            SUM(CASE WHEN status = 'Delivered' AND delivered_at IS NOT NULL AND delivered_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS delivered
+     FROM crm_orders
+     WHERE booked_by IS NOT NULL AND booked_by <> ''
+     GROUP BY booked_by`
+  ).bind(from, to, from, to).all();
+  const orderMap = new Map<string, { booked: number; confirmed: number; delivered: number; rto: number; cancelled: number; shipped: number }>();
+  for (const r of (orderAgg.results || []) as Record<string, any>[]) {
+    const uid = String(r.uid ?? '');
+    orderMap.set(uid, { booked: Number(r.booked ?? 0), confirmed: 0, delivered: Number(r.delivered ?? 0), rto: 0, cancelled: 0, shipped: 0 });
+  }
+  const milestoneDefs: Array<[string, string[]]> = [
+    ['confirmed', ['Order Confirmed', 'Packing', 'Packed', 'Ready To Ship', 'Shipped', 'In Transit', 'Out For Delivery']],
+    ['shipped', ['Shipped']],
+    ['rto', ['RTO']],
+    ['cancelled', ['Cancelled']],
+  ];
+  for (const [key, statuses] of milestoneDefs) {
+    const ph = statuses.map(() => '?').join(', ');
+    const row = await env.DB.prepare(
+      `SELECT o.booked_by AS uid, COUNT(DISTINCT o.id) AS n
+       FROM (SELECT DISTINCT entity_id FROM crm_timeline_logs
+             WHERE entity_type = 'Order' AND status_to IN (${ph}) AND created_at BETWEEN ? AND ?) t
+       JOIN crm_orders o ON o.id = t.entity_id
+       WHERE o.booked_by IS NOT NULL AND o.booked_by <> ''
+       GROUP BY o.booked_by`
+    ).bind(...statuses, from, to).all();
+    for (const r of (row.results || []) as Record<string, any>[]) {
+      const uid = String(r.uid ?? '');
+      const m = orderMap.get(uid) || { booked: 0, confirmed: 0, delivered: 0, rto: 0, cancelled: 0, shipped: 0 };
+      (m as any)[key] = Number(r.n ?? 0);
+      orderMap.set(uid, m);
+    }
+  }
+
+  // 6) RECENT ACTIVITY feed — who / what / when / on which lead. Status
+  //    changes + call logs + order events, plus dialer CALL ATTEMPTS.
+  const detailMember = memberFilter ? members.find((m) => String(m.id) === memberFilter) : undefined;
+  const isDetail = !!detailMember;
+  const feedLimit = isDetail ? 40 : 25;
+  const feedSql = `SELECT * FROM (
+       SELECT 'timeline' AS kind, t.created_at AS at, t.action, t.status_from, t.status_to,
+              t.notes, t.agent_name, t.telecaller_id,
+              COALESCE(c.name, '') AS customer_name, COALESCE(c.mobile, '') AS mobile,
+              t.entity_id AS lead_id
+       FROM crm_timeline_logs t
+       LEFT JOIN crm_customers c ON c.id = t.customer_id
+       WHERE t.created_at BETWEEN ? AND ?
+         AND (t.action = 'Lead Status Change' OR t.action = 'Call Logged' OR t.entity_type = 'Order')
+         ${isDetail ? 'AND (t.telecaller_id = ? OR (t.telecaller_id IS NULL AND t.agent_name = ?))' : ''}
+       UNION ALL
+       SELECT 'call' AS kind, cl.created_at AS at, 'Call Attempt' AS action, NULL AS status_from, NULL AS status_to,
+              cl.notes, cl.telecaller_name AS agent_name, cl.telecaller_id,
+              COALESCE(c2.name, '') AS customer_name, COALESCE(c2.mobile, '') AS mobile,
+              cl.lead_id
+       FROM crm_call_logs cl
+       LEFT JOIN crm_customers c2 ON c2.id = cl.customer_id
+       WHERE cl.call_type = 'dialer' AND cl.created_at BETWEEN ? AND ?
+         ${isDetail ? 'AND cl.telecaller_id = ?' : ''}
+     ) ORDER BY at DESC LIMIT ?`;
+  const feedBind: any[] = [from, to];
+  if (isDetail) feedBind.push(memberFilter, String(detailMember!.full_name || ''));
+  feedBind.push(from, to);
+  if (isDetail) feedBind.push(memberFilter);
+  feedBind.push(feedLimit);
+  const feedRow = await env.DB.prepare(feedSql).bind(...feedBind).all();
+
+  // 7) assemble per-member rows
+  const activeStatuses = ['New Lead', 'Assigned', 'Calling', 'Ring', 'Busy', 'Interested', 'Followup', 'Callback', 'Callback Requested', 'Not Reachable'];
+  const out: any[] = [];
+  for (const m of members) {
+    const uid = String(m.id);
+    const snap = snapshotMap.get(uid) || {};
+    let assigned = 0;
+    for (const s of activeStatuses) assigned += Number(snap[s] || 0);
+    const orders = orderMap.get(uid) || { booked: 0, confirmed: 0, delivered: 0, rto: 0, cancelled: 0, shipped: 0 };
+    out.push({
+      telecallerId: uid,
+      telecallerName: String(m.full_name || m.id),
+      mobile: m.mobile || '',
+      assigned,
+      callAttempts: callMap.get(uid)?.attempts || 0,
+      uniqueNumbers: callMap.get(uid)?.unique || 0,
+      statusTransitions: transitionMap.get(uid) || {},
+      statusSnapshot: snap,
+      orders,
+    });
+  }
+  const feed = ((feedRow.results || []) as Record<string, any>[]).map((r) => ({
+    kind: String(r.kind || 'timeline'),
+    at: String(r.at || ''),
+    action: String(r.action || ''),
+    statusFrom: r.status_from ? String(r.status_from) : undefined,
+    statusTo: r.status_to ? String(r.status_to) : undefined,
+    notes: r.notes ? String(r.notes).slice(0, 200) : undefined,
+    agentName: String(r.agent_name || ''),
+    telecallerId: r.telecaller_id ? String(r.telecaller_id) : undefined,
+    customerName: String(r.customer_name || ''),
+    mobile: String(r.mobile || ''),
+    leadId: Number(r.lead_id || 0),
+  }));
+  return json({ from, to, isDetail, members: out, recentActivity: feed });
 }
 
 // ---------------------------------------------------------------------
@@ -1436,6 +1766,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (path === '/api/sync/push' && request.method === 'POST') return handlePush(env, request, user);
       if (path === '/api/sync/delete' && request.method === 'POST') return handleDelete(env, request, user);
       if (path === '/api/sync/delete-bulk' && request.method === 'POST') return handleDeleteBulk(env, request, user);
+      if (path === '/api/leads/cleanup' && request.method === 'POST') return handleLeadCleanup(env, request, user);
       if (path === '/api/sync/pull' && request.method === 'GET') return handlePull(env, request, user, url);
       if (path === '/api/sync/count' && request.method === 'GET') return handleCount(env, request, user, url);
       if (path === '/api/invoices' && request.method === 'GET') return handleInvoicesList(env, request, user, url);
@@ -1452,6 +1783,7 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       if (path === '/api/settings' && request.method === 'GET') return handleSettingsGet(env, request, user);
       if (path === '/api/settings' && request.method === 'PATCH') return handleSettingsPatch(env, request, user);
       if (path === '/api/performance' && request.method === 'GET') return handlePerformance(env, request, user);
+      if (path === '/api/performance/activity' && request.method === 'GET') return handlePerformanceActivity(env, request, user, url);
 
       // ---- intake ----
       if (path === '/api/intake' && request.method === 'POST') return handleIntake(env, request);

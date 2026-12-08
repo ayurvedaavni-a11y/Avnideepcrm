@@ -255,9 +255,17 @@ export async function processLeadStatusUpdate(
     notes?: string;
     reason?: string;
     agentName?: string;
+    /** Telecaller user id — stamped on the audit timeline for day-wise attribution. */
+    telecallerId?: string;
   } = {}
 ) {
-  const agent = metadata.agentName || 'Admin';
+  // ACTOR RULE (bugfix): the timeline must preserve WHO actually performed
+  // the action. A telecaller-attributed change must NEVER write 'Admin' as the
+  // actor, even if a name was not supplied (callers pass authProfile.full_name
+  // now; this fallback is defense-in-depth so the UI can resolve the real name
+  // from telecaller_id). Only a genuinely nameless, id-less action falls back
+  // to 'Admin'.
+  const agent = metadata.agentName || (metadata.telecallerId ? 'Telecaller' : 'Admin');
   
   try {
     const lead = await db.leads.get(leadId);
@@ -342,6 +350,7 @@ export async function processLeadStatusUpdate(
       statusTo: newStatus,
       notes: metadata.notes || metadata.reason || `Status updated from ${oldStatus} to ${newStatus}`,
       agentName: agent,
+      telecallerId: metadata.telecallerId,
       createdAt: new Date().toISOString()
     });
 

@@ -50,7 +50,7 @@ export const TABLES: Record<string, TableDef> = {
   crm_timeline_logs: {
     columns: [
       'customer_id', 'entity_type', 'entity_id', 'action', 'status_from',
-      'status_to', 'notes', 'agent_name', 'created_at',
+      'status_to', 'notes', 'agent_name', 'telecaller_id', 'created_at',
     ],
   },
   crm_notifications: {
@@ -61,7 +61,8 @@ export const TABLES: Record<string, TableDef> = {
     columns: [
       'lead_id', 'customer_id', 'telecaller_id', 'telecaller_name', 'status',
       'notes', 'followup_date', 'followup_time', 'reminder_date',
-      'reminder_time', 'reminder_reason', 'duration_sec', 'created_at',
+      'reminder_time', 'reminder_reason', 'duration_sec', 'call_type',
+      'created_at',
     ],
   },
   // ---- key/value settings (commission rate etc.) ----

@@ -82,7 +82,7 @@ export function VirtualTable<T extends { id?: number | string }>({
 
   if (data.length === 0) {
     return (
-      <div className={`bg-white rounded-xl border border-slate-200 shadow-sm ${className}`}>
+      <div className={`av-glass rounded-2xl overflow-hidden ${className}`}>
         {emptyState || (
           <div className="flex items-center justify-center" style={{ height }}>
             <p className="text-slate-400 text-sm">No data to display</p>
@@ -96,12 +96,12 @@ export function VirtualTable<T extends { id?: number | string }>({
   const totalMinWidth = getTotalMinWidth(columns);
 
   return (
-    <div className={`bg-white rounded-xl border border-slate-200 shadow-sm ${className}`}>
+    <div className={`av-glass rounded-2xl overflow-hidden ${className}`}>
       {/* Single scrollable container — header + rows scroll HORIZONTALLY together */}
-      <div ref={parentRef} className="overflow-auto" style={{ maxHeight: height }}>
+      <div ref={parentRef} className="overflow-auto av-scroll-thin" style={{ maxHeight: height }}>
         {/* Sticky header: scrolls horizontally with body, stays fixed vertically */}
         <div
-          className="grid bg-slate-100 text-slate-500 text-xs uppercase font-bold tracking-wider border-b border-slate-200 sticky top-0 z-10"
+          className="grid bg-white/70 backdrop-blur-xl text-slate-500 text-xs uppercase font-bold tracking-wider border-b border-black/5 sticky top-0 z-10"
           style={{
             gridTemplateColumns,
             minWidth: totalMinWidth,
@@ -128,7 +128,7 @@ export function VirtualTable<T extends { id?: number | string }>({
         >
           {getVirtualItems().map((virtualRow) => {
             const item = data[virtualRow.index];
-            const defaultRowClass = 'border-b border-slate-100 hover:bg-slate-50 transition-colors';
+            const defaultRowClass = 'border-b border-black/5 hover:bg-emerald-50/70 transition-colors';
             const extraClass = rowClassName?.(item, virtualRow.index) || '';
 
             return (

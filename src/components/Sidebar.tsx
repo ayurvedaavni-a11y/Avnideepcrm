@@ -17,6 +17,7 @@ import Database from 'lucide-react/dist/esm/icons/database'
 import UserPlus from 'lucide-react/dist/esm/icons/user-plus'
 import LogOut from 'lucide-react/dist/esm/icons/log-out'
 import X from 'lucide-react/dist/esm/icons/x'
+import ChevronLeft from 'lucide-react/dist/esm/icons/chevron-left'
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { useSyncStatus } from '../db/syncStatus';
@@ -76,10 +77,19 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const COLLAPSE_KEY = 'crm:sidebar-collapsed';
+
 export const Sidebar = memo(function Sidebar() {
   const { profile, isAdmin, logout } = useAuth();
   const sync = useSyncStatus();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* noop */ }
+  }, [collapsed]);
 
   // Mobile drawer — controlled via custom events from the topbar hamburger
   useEffect(() => {
@@ -102,63 +112,88 @@ export const Sidebar = memo(function Sidebar() {
       {/* Mobile overlay */}
       <div
         className={cn(
-          'fixed inset-0 bg-black/50 z-40 lg:hidden transition-opacity duration-200',
+          'fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden transition-opacity duration-200',
           open ? 'opacity-100' : 'opacity-0 pointer-events-none'
         )}
         onClick={() => setOpen(false)}
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 w-64 flex flex-col bg-slate-900 text-white border-r border-slate-800 transform transition-transform duration-200 lg:static lg:translate-x-0 lg:z-auto shadow-2xl lg:shadow-none',
+          'av-sidebar fixed inset-y-0 left-0 z-50 w-72 flex flex-col text-white transform transition-[transform,width] duration-300 ease-out lg:static lg:translate-x-0 lg:z-auto',
+          collapsed ? 'lg:w-20' : 'lg:w-72',
           open ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        <div className="p-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src={logo}
-              alt="AVNIDEEP logo"
-              draggable={false}
-              className="h-10 w-10 shrink-0 rounded-lg bg-slate-800 object-contain ring-1 ring-white/15"
-            />
-            <h1 className="text-xl font-bold tracking-wider text-blue-400">
-              AVNIDEEP<span className="text-white">CRM</span>
-              <span className="text-xs text-blue-500 block">PRO EDITION</span>
+        {/* Desktop collapse handle */}
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          className="hidden lg:flex absolute -right-3 top-24 z-10 h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-900/50 ring-1 ring-white/20 hover:bg-indigo-500 transition"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <ChevronLeft
+            size={16}
+            className={cn('transition-transform duration-300', collapsed && 'rotate-180')}
+          />
+        </button>
+
+        <div className={cn('p-4 lg:p-5 flex items-center gap-3', collapsed && 'lg:justify-center')}>
+          <img
+            src={logo}
+            alt="AVNIDEEP logo"
+            draggable={false}
+            className="h-10 w-10 shrink-0 rounded-xl bg-white/5 object-contain ring-1 ring-white/15 shadow-lg shadow-black/30"
+          />
+          <div className={cn('leading-tight min-w-0', collapsed && 'lg:hidden')}>
+            <h1 className="text-lg font-bold tracking-wide font-[Space_Grotesk]">
+              <span className="av-glow-text">AVNIDEEP</span>
+              <span className="text-white">CRM</span>
             </h1>
+            <span className="text-[10px] font-bold tracking-[0.22em] text-indigo-300/80 block">
+              PRO EDITION
+            </span>
           </div>
           <button
             onClick={() => setOpen(false)}
-            className="lg:hidden p-2 -mr-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition"
+            className="lg:hidden ml-auto p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white transition"
             aria-label="Close menu"
           >
             <X size={18} />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4">
-          <ul className="space-y-1 px-3">
+        <nav className="flex-1 overflow-y-auto av-scroll-thin py-2">
+          <ul className="space-y-1 px-2.5">
             {visibleGroups.map((group) => (
-              <li key={group.title} className="mb-3">
-                <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  {group.title}
-                </p>
-                <ul className="space-y-0.5">
+              <li key={group.title} className="mb-2">
+                {collapsed ? (
+                  <div className="hidden lg:block h-px mx-1.5 my-2 bg-white/10" />
+                ) : (
+                  <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {group.title}
+                  </p>
+                )}
+                <ul className="space-y-1">
                   {group.items.map((item) => (
                     <li key={item.path}>
                       <NavLink
                         to={item.path}
                         onClick={() => setOpen(false)}
+                        title={item.name}
                         className={({ isActive }) =>
                           cn(
-                            "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors duration-200",
+                            'relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group',
+                            collapsed && 'lg:justify-center lg:px-0',
                             isActive
-                              ? "bg-blue-600 text-white"
-                              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                              ? 'av-nav-active'
+                              : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                           )
                         }
                       >
-                        <item.icon size={20} />
-                        <span className="font-medium">{item.name}</span>
+                        <item.icon size={20} className="shrink-0 transition-transform duration-200 group-hover:scale-110" />
+                        <span className={cn('font-medium truncate', collapsed && 'lg:hidden')}>
+                          {item.name}
+                        </span>
                       </NavLink>
                     </li>
                   ))}
@@ -168,11 +203,13 @@ export const Sidebar = memo(function Sidebar() {
           </ul>
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-3">
-          <PwaInstallButton variant="light" />
+        <div className="p-3 border-t border-white/10 space-y-3">
+          <div className={cn(collapsed && 'lg:hidden')}>
+            <PwaInstallButton variant="light" />
+          </div>
           {profile && (
-            <div className="flex items-center justify-between">
-              <div className="min-w-0">
+            <div className={cn('flex items-center', collapsed ? 'lg:justify-center' : 'justify-between')}>
+              <div className={cn('min-w-0', collapsed && 'lg:hidden')}>
                 <div className="text-sm font-bold text-white truncate">{profile.full_name}</div>
                 <div className="text-[11px] text-slate-400">
                   <span className="font-semibold">{isAdmin ? 'Admin' : 'Telecaller'}</span>
@@ -182,25 +219,31 @@ export const Sidebar = memo(function Sidebar() {
               <button
                 onClick={logout}
                 title="Logout"
-                className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-red-400 transition"
+                className="p-2 rounded-lg text-slate-400 hover:bg-white/10 hover:text-red-400 transition"
               >
                 <LogOut size={16} />
               </button>
             </div>
           )}
-          <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+          <div className={cn('text-[11px] text-slate-400 flex items-center gap-1.5', collapsed && 'lg:justify-center')}>
             <span
-              className={`inline-block w-2 h-2 rounded-full ${
+              className={cn(
+                'inline-block w-2 h-2 rounded-full',
                 sync.online ? (sync.pending > 0 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-red-400'
-              }`}
+              )}
+              style={{ boxShadow: sync.online ? '0 0 8px rgba(52,211,153,0.8)' : '0 0 8px rgba(248,113,113,0.8)' }}
             />
-            {sync.online
-              ? sync.pending > 0
-                ? `${sync.pending} item(s) sync pending…`
-                : 'Online • Synced'
-              : 'Offline Mode'}
+            <span className={cn(collapsed && 'lg:hidden')}>
+              {sync.online
+                ? sync.pending > 0
+                  ? `${sync.pending} item(s) sync pending…`
+                  : 'Online • Synced'
+                : 'Offline Mode'}
+            </span>
           </div>
-          <div className="text-[10px] text-slate-600 mt-1">v1.0.0 • Cloud Sync</div>
+          <div className={cn('text-[10px] text-slate-600 mt-1', collapsed && 'lg:hidden')}>
+            v1.0.0 • Cloud Sync
+          </div>
         </div>
       </aside>
     </>
