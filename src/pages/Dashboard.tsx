@@ -34,8 +34,8 @@ function StatCard({ title, value, icon: Icon, colorClass, subtitle }: any) {
         <Icon size={22} className="hidden sm:block" />
       </div>
       <div className="min-w-0">
-        <p className="text-[11px] sm:text-sm font-medium text-slate-500 leading-snug line-clamp-2">{title}</p>
-        <h3 className="text-lg sm:text-2xl font-bold text-slate-900 leading-tight">{value}</h3>
+        <p className="text-[11px] sm:text-[13px] font-semibold text-slate-500 leading-snug line-clamp-2">{title}</p>
+        <h3 className="text-xl sm:text-[26px] font-extrabold text-slate-900 leading-tight tracking-tight">{value}</h3>
         {subtitle && <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
       </div>
     </div>
