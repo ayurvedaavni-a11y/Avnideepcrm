@@ -60,7 +60,7 @@ export function Layout() {
         <main className="relative z-0 flex-1 overflow-y-auto min-h-0">
           <ErrorBoundary>
             {/* Compact paddings: mobile p-2.5, desktop p-6. */}
-            <div className="p-2.5 sm:p-4 lg:p-6 max-w-7xl mx-auto pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <div className="av-workspace p-2.5 sm:p-4 lg:p-6 max-w-7xl mx-auto pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
               <PageTransition routeKey={location.pathname}>
                 <Outlet />
               </PageTransition>

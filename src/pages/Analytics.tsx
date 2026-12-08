@@ -78,8 +78,8 @@ function AnalyticsContent() {
             <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => `₹${v}`} />
             <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '8px' }} />
             <Legend />
-            <Bar dataKey="sales" fill="#10b981" radius={[4, 4, 0, 0]} name="Delivered Revenue" />
-            <Bar dataKey="rto" fill="#ef4444" radius={[4, 4, 0, 0]} name="RTO Loss" />
+            <Bar dataKey="sales" fill="#2f6b57" radius={[4, 4, 0, 0]} name="Delivered Revenue" />
+            <Bar dataKey="rto" fill="#c2543f" radius={[4, 4, 0, 0]} name="RTO Loss" />
           </BarChart>
         </ResponsiveContainer>
       </div>

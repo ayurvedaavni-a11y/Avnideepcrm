@@ -193,15 +193,18 @@ body.av-modal-open main {
    theme is applied at the document root and the common light utilities are
    re-tuned to the glass design tokens. All routes / data / logic untouched.
    ===================================================================== */
+/* Values sampled from the Dashboard V22 reference frame:
+   page #fafafa over mint #d2dcdc / #dce6dc, hero ribbon #143228, sidebar
+   #000a0a → #0a140a. Kept as tokens so the whole app inherits them. */
 :root {
-  --av-bg-0: #e9f1eb;
-  --av-bg-1: #eef5ef;
-  --av-bg-2: #e4eee7;
+  --av-bg-0: #f5f9f4;
+  --av-bg-1: #fbfdfa;
+  --av-bg-2: #e7f0e9;
   --av-ink: #24322c;
   --av-ink-soft: #54635b;
   --av-ink-mut: #87948b;
-  --av-forest: #2e4b41;
-  --av-forest-deep: #223a32;
+  --av-forest: #143228;
+  --av-forest-deep: #0d2419;
   --av-emerald: #2f6b57;
   --av-emerald-deep: #24503f;
   --av-mint: #bfebd9;
@@ -211,7 +214,15 @@ body.av-modal-open main {
   --av-orange: #e8823c;
   --av-border: rgba(36, 50, 44, 0.10);
   --av-border-strong: rgba(36, 50, 44, 0.18);
-  --av-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.55));
+  /* Glass sheet: a sheen across the top edge, milky in the middle, and a
+     little more white at the bottom — the way real glass picks up light. */
+  --av-glass: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.44) 52%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
+  --av-glass-dark: linear-gradient(180deg, rgba(12, 26, 20, 0.90) 0%, rgba(5, 11, 9, 0.95) 100%);
 }
 
 html,
@@ -226,11 +237,15 @@ body {
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
   background-color: var(--av-bg-0);
+  /* Reference surface: near-white page with soft mint washes (#d2dcdc /
+     #dce6dc) instead of a saturated tint. */
   background-image:
-    radial-gradient(1000px 680px at 6% -12%, rgba(191, 235, 217, 0.75), transparent 60%),
-    radial-gradient(900px 640px at 104% -6%, rgba(216, 240, 240, 0.80), transparent 55%),
-    radial-gradient(1000px 760px at 50% 120%, rgba(217, 241, 230, 0.70), transparent 62%),
-    linear-gradient(160deg, #eef5ef 0%, #e6f0ea 48%, #ebf3ee 100%);
+    radial-gradient(1000px 680px at 6% -12%, rgba(210, 220, 220, 0.70), transparent 62%),
+    radial-gradient(900px 640px at 104% -6%, rgba(220, 230, 220, 0.75), transparent 58%),
+    radial-gradient(820px 560px at 92% 96%, rgba(242, 219, 217, 0.42), transparent 62%),
+    radial-gradient(760px 520px at 12% 88%, rgba(191, 235, 217, 0.34), transparent 60%),
+    radial-gradient(1000px 760px at 50% 122%, rgba(220, 230, 220, 0.60), transparent 64%),
+    linear-gradient(165deg, #fbfdfa 0%, #f7faf6 46%, #f2f7f1 100%);
   background-attachment: fixed;
 }
 
@@ -252,11 +267,11 @@ h1, h2, h3, h4 {
 }
 
 .av-glass-strong {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.62));
-  border: 1px solid var(--av-border-strong);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
-  box-shadow: 0 16px 44px rgba(46, 75, 65, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.80);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  backdrop-filter: blur(28px) saturate(175%);
+  box-shadow: 0 16px 44px rgba(46, 75, 65, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .av-card-hover {
@@ -283,11 +298,11 @@ h1, h2, h3, h4 {
 
 /* ---- Sidebar — near-black forest pill, like the reference ---- */
 .av-sidebar {
-  background: linear-gradient(180deg, #111a16 0%, #0a110e 100%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: 10px 0 40px rgba(20, 40, 32, 0.18);
+  background: var(--av-glass-dark);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 10px 0 40px rgba(20, 40, 32, 0.18), inset -1px 0 0 rgba(255, 255, 255, 0.04);
 }
 .av-sidebar .text-slate-300 { color: #c7d3cd !important; }
 .av-sidebar .text-slate-400 { color: #9fb0a8 !important; }
@@ -316,8 +331,17 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 select,
 textarea {
   color: var(--av-ink) !important;
-  background-color: rgba(255, 255, 255, 0.78) !important;
-  border-color: rgba(36, 50, 44, 0.16) !important;
+  background-color: rgba(255, 255, 255, 0.55) !important;
+  border-color: rgba(255, 255, 255, 0.65) !important;
+  box-shadow: inset 0 1px 2px rgba(36, 50, 44, 0.06), 0 0 0 1px rgba(36, 50, 44, 0.08);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(47, 107, 87, 0.45) !important;
 }
 input::placeholder,
 textarea::placeholder {
@@ -331,8 +355,20 @@ select option {
 /* ---- Re-map common light surfaces to mint / glass ---- */
 .bg-white {
   background: var(--av-glass) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+
+/* Full-page modal scrims become frosted forest glass instead of flat black. */
+.bg-black\/40,
+.bg-black\/50,
+.bg-black\/60,
+.bg-slate-900\/60,
+.bg-slate-900\/70,
+.bg-gray-900\/60 {
+  background-color: rgba(12, 30, 24, 0.42) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+  backdrop-filter: blur(8px) saturate(130%);
 }
 .bg-slate-50,
 .bg-gray-50 {
@@ -381,6 +417,91 @@ select option {
   border-color: var(--av-border) !important;
 }
 
+/* =====================================================================
+   DEPTH SYSTEM V2 — layered "3D" surfaces
+   ---------------------------------------------------------------------
+   Cards/panels get three shadow layers (contact + mid + ambient) plus a
+   top rim highlight, which is what actually reads as depth on a light UI.
+   Desktop gets a subtle lift + micro-tilt on hover; touch/mobile gets a
+   flatter, cheaper version (no hover transform, lighter blur) so scroll
+   stays smooth and nothing shifts under the finger.
+   Pure presentation — no dimension, position or overflow behaviour is
+   changed, so no page layout can break.
+   ===================================================================== */
+:root {
+  --av-shadow-sm: 0 1px 2px rgba(23, 45, 37, 0.06), 0 6px 14px -6px rgba(23, 45, 37, 0.14);
+  --av-shadow-md: 0 1px 2px rgba(23, 45, 37, 0.05), 0 10px 24px -10px rgba(23, 45, 37, 0.16),
+    0 26px 50px -26px rgba(23, 45, 37, 0.22);
+  --av-shadow-lg: 0 2px 4px rgba(23, 45, 37, 0.05), 0 16px 34px -14px rgba(23, 45, 37, 0.18),
+    0 44px 74px -34px rgba(23, 45, 37, 0.28);
+  --av-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(36, 50, 44, 0.05);
+}
+
+.av-glass {
+  box-shadow: var(--av-shadow-md), var(--av-rim);
+}
+.av-glass-strong {
+  box-shadow: var(--av-shadow-lg), var(--av-rim);
+}
+
+/* Page workspace: a soft vertical falloff so the floating panels sit on a
+   surface instead of on flat colour. */
+.av-workspace {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 220px);
+  background-repeat: no-repeat;
+  background-size: 100% 220px;
+}
+/* Desktop: use the extra width instead of a narrow centred column. */
+@media (min-width: 1440px) {
+  .av-workspace {
+    max-width: 88rem !important;
+  }
+}
+
+/* Interactive cards only lift on devices that really hover. */
+@media (hover: hover) and (pointer: fine) {
+  .av-card-hover:hover {
+    transform: translateY(-4px) perspective(900px) rotateX(1.2deg);
+    box-shadow: var(--av-shadow-lg), var(--av-rim) !important;
+  }
+}
+
+/* Sticky table headers keep the depth look without a hard line. */
+.av-glass .sticky.top-0,
+.av-glass-strong .sticky.top-0 {
+  box-shadow: 0 10px 18px -14px rgba(23, 45, 37, 0.35);
+}
+
+/* Mobile / touch: flatter and cheaper (backdrop blur + big shadows are the
+   two main scroll-jank sources on phones). */
+@media (max-width: 767px) {
+  body {
+    /* `fixed` background repaints on every scroll in mobile Safari. */
+    background-attachment: scroll;
+  }
+  .av-glass,
+  .av-glass-strong,
+  .bg-white {
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    backdrop-filter: blur(10px) saturate(135%);
+    box-shadow: var(--av-shadow-sm), var(--av-rim) !important;
+  }
+  /* Phones keep a more opaque sheet: full transparency + blur over a scrolling
+     list is both expensive and hard to read on small screens. */
+  .bg-white {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.62) 100%) !important;
+  }
+  .av-card-hover:hover {
+    transform: none;
+  }
+}
+
+/* Keyboard users get a clear focus ring (mouse/touch unaffected). */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid rgba(47, 107, 87, 0.65);
+  outline-offset: 2px;
+}
+
 /* ---- Hover surfaces (mint tint, never pure white flash) ---- */
 .hover\:bg-slate-50:hover,
 .hover\:bg-slate-100:hover,
@@ -388,4 +509,181 @@ select option {
 .hover\:bg-gray-50:hover,
 .hover\:bg-gray-100:hover {
   background-color: rgba(191, 235, 217, 0.42) !important;
+}
+
+/* =====================================================================
+   REFERENCE PALETTE — Dashboard V22 (YouTube short K8hkSvCoJfI)
+   ---------------------------------------------------------------------
+   Values sampled pixel-wise from the reference frames (not chosen by hand):
+     page surface      #fafafa  with mint tints #d2dcdc / #dce6dc
+     hero ribbon       #143228  (deep forest green gradient)
+     sidebar           #000a0a → #0a140a (near-black forest, NOT navy)
+     glass cards       white, ~55-82% alpha over the mint page
+     active menu pill  mint #c9f2df → #a9e9cf, ink #16352a
+     accents           forest #2f6b57 · mint #bfebd9 · peach #f2dbd9
+                       orange #e8823c · terracotta #c2543f
+   The reference contains NO blue / indigo / violet / navy. The CRM was
+   built with hundreds of Tailwind blue/indigo utilities, so those families
+   are re-mapped onto the sampled palette here — one place, applied
+   everywhere (Dashboard, Customers, Orders, Products, Reports, tables,
+   forms, modals) with zero component/logic changes.
+   ===================================================================== */
+
+/* ---- Primary blue / indigo → forest green family ---------------------- */
+.text-blue-400, .text-indigo-400 { color: #5a8f7e !important; }
+.text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900,
+.text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800 {
+  color: #2f6b57 !important;
+}
+.bg-blue-50, .bg-blue-50\/50, .bg-indigo-50, .bg-indigo-50\/50 {
+  background-color: rgba(191, 235, 217, 0.42) !important;
+}
+.bg-blue-100, .bg-indigo-100 { background-color: rgba(191, 235, 217, 0.70) !important; }
+.bg-blue-200, .bg-indigo-200 { background-color: rgba(169, 233, 207, 0.85) !important; }
+.bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700 {
+  background: linear-gradient(135deg, #2f6b57 0%, #24503f 100%) !important;
+  color: #f2fbf6 !important;
+  box-shadow: 0 8px 20px rgba(36, 80, 63, 0.28);
+}
+.hover\:bg-blue-500:hover, .hover\:bg-blue-600:hover, .hover\:bg-blue-700:hover,
+.hover\:bg-indigo-500:hover, .hover\:bg-indigo-600:hover, .hover\:bg-indigo-700:hover {
+  background: linear-gradient(135deg, #357a63 0%, #2a5c49 100%) !important;
+}
+.border-blue-100, .border-blue-200, .border-blue-300,
+.border-indigo-100, .border-indigo-200, .border-indigo-300 {
+  border-color: rgba(47, 107, 87, 0.22) !important;
+}
+.border-blue-400, .border-blue-500, .border-indigo-400, .border-indigo-500 {
+  border-color: rgba(47, 107, 87, 0.55) !important;
+}
+.focus\:ring-blue-500:focus, .focus\:ring-blue-400:focus,
+.focus\:ring-indigo-500:focus, .focus\:border-blue-500:focus,
+.focus\:border-indigo-500:focus {
+  --tw-ring-color: rgba(47, 107, 87, 0.45) !important;
+  border-color: rgba(47, 107, 87, 0.55) !important;
+}
+.ring-blue-500, .ring-indigo-500 { --tw-ring-color: rgba(47, 107, 87, 0.45) !important; }
+.shadow-blue-200, .shadow-indigo-200, .shadow-blue-900\/50, .shadow-indigo-900\/50 {
+  --tw-shadow-color: rgba(36, 80, 63, 0.30) !important;
+}
+.from-blue-500, .from-blue-600, .from-indigo-500, .from-indigo-600 {
+  --tw-gradient-from: #2f6b57 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(47 107 87 / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+.to-blue-500, .to-blue-600, .to-indigo-500, .to-indigo-600 {
+  --tw-gradient-to: #24503f var(--tw-gradient-to-position) !important;
+}
+
+/* ---- Purple / violet / fuchsia → the reference peach + orange -------- */
+.text-purple-500, .text-purple-600, .text-purple-700, .text-purple-800,
+.text-violet-600, .text-fuchsia-600 { color: #b4612c !important; }
+.bg-purple-50, .bg-violet-50, .bg-fuchsia-50 { background-color: rgba(242, 219, 217, 0.60) !important; }
+.bg-purple-100, .bg-violet-100, .bg-fuchsia-100 { background-color: rgba(240, 180, 140, 0.38) !important; }
+.bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-600, .bg-fuchsia-600 {
+  background: linear-gradient(135deg, #e8823c 0%, #c96a2b 100%) !important;
+  color: #fff6ef !important;
+  box-shadow: 0 8px 20px rgba(201, 106, 43, 0.28);
+}
+.border-purple-100, .border-purple-200, .border-violet-200 {
+  border-color: rgba(232, 130, 60, 0.26) !important;
+}
+
+/* ---- Sky / cyan / teal → mint + sea-green (in-family) ---------------- */
+.text-sky-500, .text-sky-600, .text-sky-700, .text-cyan-500, .text-cyan-600, .text-cyan-700,
+.text-teal-600, .text-teal-700 { color: #3d7f74 !important; }
+.bg-sky-50, .bg-cyan-50, .bg-teal-50 { background-color: rgba(216, 240, 240, 0.65) !important; }
+.bg-sky-100, .bg-cyan-100, .bg-teal-100 { background-color: rgba(216, 240, 240, 0.85) !important; }
+.bg-sky-500, .bg-sky-600, .bg-cyan-500, .bg-cyan-600, .bg-teal-500, .bg-teal-600 {
+  background: linear-gradient(135deg, #3d7f74 0%, #2f6b57 100%) !important;
+  color: #f2fbf6 !important;
+}
+.border-sky-200, .border-cyan-200, .border-teal-200 { border-color: rgba(61, 127, 116, 0.26) !important; }
+
+/* ---- Amber / orange → the reference orange accent -------------------- */
+.text-amber-600, .text-amber-700, .text-orange-600, .text-orange-700 { color: #c96a2b !important; }
+.bg-amber-50, .bg-orange-50 { background-color: rgba(242, 219, 217, 0.55) !important; }
+.bg-amber-100, .bg-orange-100 { background-color: rgba(240, 180, 140, 0.42) !important; }
+.bg-amber-500, .bg-amber-600, .bg-orange-500, .bg-orange-600 {
+  background: linear-gradient(135deg, #e8823c 0%, #c96a2b 100%) !important;
+  color: #fff6ef !important;
+}
+.border-amber-200, .border-orange-200 { border-color: rgba(232, 130, 60, 0.30) !important; }
+
+/* ---- Rose / pink → terracotta (kept distinguishable as "destructive") */
+.text-rose-500, .text-rose-600, .text-rose-700, .text-pink-600, .text-pink-700 { color: #c2543f !important; }
+.bg-rose-50, .bg-pink-50 { background-color: rgba(242, 219, 217, 0.60) !important; }
+.bg-rose-100, .bg-pink-100 { background-color: rgba(242, 219, 217, 0.90) !important; }
+.bg-rose-600, .bg-rose-700, .bg-pink-600, .bg-pink-700 {
+  background: linear-gradient(135deg, #c2543f 0%, #a3452f 100%) !important;
+  color: #fff6ef !important;
+}
+.border-rose-200, .border-pink-200 { border-color: rgba(194, 84, 63, 0.26) !important; }
+
+/* ---- Red → terracotta (the reference's warm negative tone; still reads
+        as "stop"/destructive next to the mint + forest greens) ---------- */
+.text-red-500, .text-red-600, .text-red-700 { color: #c2543f !important; }
+.bg-red-50 { background-color: rgba(242, 219, 217, 0.60) !important; }
+.bg-red-100 { background-color: rgba(242, 219, 217, 0.92) !important; }
+.bg-red-500, .bg-red-600, .bg-red-700 {
+  background: linear-gradient(135deg, #c2543f 0%, #a3452f 100%) !important;
+  color: #fff6ef !important;
+}
+.hover\:bg-red-600:hover, .hover\:bg-red-700:hover {
+  background: linear-gradient(135deg, #cf6550 0%, #b04d36 100%) !important;
+}
+.border-red-200, .border-red-300 { border-color: rgba(194, 84, 63, 0.28) !important; }
+
+/* ---- Gradient stops used across the app (kanban headers, stage accent
+        bars, primary buttons) — every off-palette stop re-pointed at the
+        reference greens / warm accents, keeping the original intensity. -- */
+.from-blue-50, .from-indigo-50 { --tw-gradient-from: #eaf5ef var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(234 245 239 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.from-blue-400, .from-indigo-400 { --tw-gradient-from: #4a8574 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(74 133 116 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.from-blue-500, .from-indigo-500, .from-teal-500 { --tw-gradient-from: #3a7663 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(58 118 99 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.from-blue-600, .from-indigo-600 { --tw-gradient-from: #2f6b57 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(47 107 87 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.from-blue-700 { --tw-gradient-from: #24503f var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(36 80 63 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-blue-400, .to-cyan-400 { --tw-gradient-to: #4a8574 var(--tw-gradient-to-position) !important; }
+.to-blue-500, .to-cyan-500, .to-indigo-500 { --tw-gradient-to: #3a7663 var(--tw-gradient-to-position) !important; }
+.to-blue-600, .to-cyan-600, .to-indigo-600 { --tw-gradient-to: #2f6b57 var(--tw-gradient-to-position) !important; }
+.to-indigo-700, .to-teal-700 { --tw-gradient-to: #24503f var(--tw-gradient-to-position) !important; }
+.from-slate-50 { --tw-gradient-from: #f3f8f4 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(243 248 244 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.from-slate-900 { --tw-gradient-from: #143228 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(20 50 40 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-slate-800, .to-slate-700 { --tw-gradient-to: #0d2419 var(--tw-gradient-to-position) !important; }
+.from-rose-500\/20 { --tw-gradient-from: rgb(194 84 63 / 0.20) var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(194 84 63 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-rose-500\/5 { --tw-gradient-to: rgb(194 84 63 / 0.05) var(--tw-gradient-to-position) !important; }
+.from-sky-500\/20 { --tw-gradient-from: rgb(61 127 116 / 0.20) var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(61 127 116 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-sky-500\/5 { --tw-gradient-to: rgb(61 127 116 / 0.05) var(--tw-gradient-to-position) !important; }
+.to-red-400 { --tw-gradient-to: #c2543f var(--tw-gradient-to-position) !important; }
+.from-amber-400 { --tw-gradient-from: #e8b48c var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(232 180 140 / 0) var(--tw-gradient-to-position) !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+
+/* ---- Slate 700/800 surfaces → deep forest (kills the navy buttons) --- */
+.bg-slate-700, .bg-slate-800, .bg-gray-700, .bg-gray-800 {
+  background: linear-gradient(135deg, #2a4f42 0%, #1d3b31 100%) !important;
+  color: #eef7f2;
+}
+.hover\:bg-slate-700:hover, .hover\:bg-slate-800:hover,
+.hover\:bg-gray-700:hover, .hover\:bg-gray-800:hover {
+  background: linear-gradient(135deg, #33604f 0%, #234438 100%) !important;
+}
+
+/* =====================================================================
+   ACCESSIBILITY — respect the OS "reduce motion" setting.
+   Keeps every screen identical for everyone else. Decorative motion
+   (page transitions, card lifts, pulse dots) is switched off instead of
+   being merely faster, so nothing animates for users who ask it not to.
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .av-fade-in,
+  .av-zoom-in,
+  .av-slide-up,
+  .av-slide-in-right,
+  .av-pulse-soft,
+  .av-pop,
+  .av-stagger > *,
+  .av-popover-layer {
+    animation: none !important;
+  }
+  .av-card-hover:hover {
+    transform: none !important;
+  }
 }

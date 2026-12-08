@@ -81,23 +81,23 @@ export function PushNotificationManager() {
   if (!permissionDenied) return null;
 
   return (
-    <div className="fixed bottom-20 md:bottom-6 right-3 md:right-6 z-[60] max-w-sm w-[calc(100vw-1.5rem)] md:w-96 bg-white rounded-2xl shadow-2xl border border-amber-200 overflow-hidden av-fade-in">
-      <div className="flex items-start gap-3 p-4">
-        <div className="p-2 rounded-full bg-amber-100 text-amber-600 shrink-0">
-          <BellRing size={18} />
+    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-6 right-2.5 md:right-6 z-[45] md:z-[60] max-w-[calc(100vw-1.25rem)] sm:max-w-sm w-full md:w-96 bg-white rounded-xl md:rounded-2xl shadow-2xl border border-amber-200 overflow-hidden av-fade-in">
+      <div className="flex items-start gap-2 sm:gap-3 p-2.5 sm:p-4">
+        <div className="p-1.5 sm:p-2 rounded-full bg-amber-100 text-amber-600 shrink-0">
+          <BellRing size={16} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-slate-800 text-sm">Callback reminders are off</p>
-          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+          <p className="font-bold text-slate-800 text-xs sm:text-sm">Callback reminders are off</p>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed line-clamp-2 sm:line-clamp-none">
             {isAdmin ? 'You' : 'Your device'} won't get device notifications when a follow-up is due.
             Enable notifications in your browser/app settings, then refresh.
           </p>
-          <div className="flex items-center gap-2 mt-2.5">
+          <div className="flex items-center gap-2 mt-1.5 sm:mt-2.5">
             <button
               onClick={async () => {
                 await syncAfterGrant(profile!);
               }}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition"
+              className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-bold transition"
             >
               Try again
             </button>

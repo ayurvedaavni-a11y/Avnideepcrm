@@ -197,7 +197,7 @@ export const GlobalSearchAndNav = memo(function GlobalSearchAndNav() {
 
       {/* Compact top bar — minimal vertical footprint so pages get the maximum
           viewport. Hamburger (mobile) + search + notification/profile. */}
-      <div className="bg-gradient-to-r from-[#2e4b41] to-[#223a32] border-b border-black/10 shadow-[0_6px_22px_rgba(34,58,50,0.22)] px-2.5 sm:px-4 lg:px-6 py-2 lg:py-2.5 flex justify-between items-center gap-2 sm:gap-3 z-10 sticky top-0 shrink-0">
+      <div className="bg-gradient-to-r from-[#143228]/[0.92] via-[#0f2a20]/[0.90] to-[#0b2019]/[0.95] backdrop-blur-xl border-b border-white/10 shadow-[0_6px_22px_rgba(13,36,25,0.24)] px-2.5 sm:px-4 lg:px-6 py-2 lg:py-2.5 flex justify-between items-center gap-2 sm:gap-3 z-10 sticky top-0 shrink-0">
         <button
           onClick={() => window.dispatchEvent(new CustomEvent('crm:toggle-sidebar'))}
           className="lg:hidden p-1.5 -ml-1 rounded-lg text-white/80 hover:bg-white/15 transition shrink-0"

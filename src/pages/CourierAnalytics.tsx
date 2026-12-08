@@ -39,10 +39,10 @@ export function CourierAnalytics() {
   }, [orders]);
 
   const pieData = [
-    { name: 'Delivered', value: metrics.delivered, color: '#10b981' },
-    { name: 'RTO', value: metrics.rto, color: '#ef4444' },
-    { name: 'In Transit', value: metrics.transit, color: '#3b82f6' },
-    { name: 'NDR/Undelivered', value: metrics.ndr, color: '#f59e0b' },
+    { name: 'Delivered', value: metrics.delivered, color: '#2f6b57' },
+    { name: 'RTO', value: metrics.rto, color: '#c2543f' },
+    { name: 'In Transit', value: metrics.transit, color: '#3d7f74' },
+    { name: 'NDR/Undelivered', value: metrics.ndr, color: '#e8823c' },
   ].filter(d => d.value > 0);
 
   const delRate = metrics.total > 0 ? Math.round((metrics.delivered / metrics.total) * 100) : 0;
@@ -90,8 +90,8 @@ export function CourierAnalytics() {
                 <YAxis axisLine={false} tickLine={false} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="delivered" fill="#10b981" radius={[4, 4, 0, 0]} name="Delivered" />
-                <Bar dataKey="rto" fill="#ef4444" radius={[4, 4, 0, 0]} name="RTO" />
+                <Bar dataKey="delivered" fill="#2f6b57" radius={[4, 4, 0, 0]} name="Delivered" />
+                <Bar dataKey="rto" fill="#c2543f" radius={[4, 4, 0, 0]} name="RTO" />
               </BarChart>
             </ResponsiveContainer>
           </div>

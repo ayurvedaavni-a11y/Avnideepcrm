@@ -25,12 +25,18 @@ import { TelecallerActivityPanel } from '../components/TelecallerActivityPanel';
 
 function StatCard({ title, value, icon: Icon, colorClass, subtitle }: any) {
   return (
-    <div className="av-glass av-card-hover p-5 rounded-2xl flex items-center gap-4">
-      <div className={`av-stat-icon p-3.5 rounded-xl ${colorClass}`}><Icon size={22} /></div>
+    // Compact on phones (two per row), roomy from sm upwards. The title is
+    // clamped instead of truncated so long labels wrap to a 2nd line rather
+    // than being cut with an ellipsis.
+    <div className="av-glass av-card-hover p-3 sm:p-5 rounded-2xl flex items-center gap-2.5 sm:gap-4">
+      <div className={`av-stat-icon p-2 sm:p-3.5 rounded-xl shrink-0 ${colorClass}`}>
+        <Icon size={18} className="sm:hidden" />
+        <Icon size={22} className="hidden sm:block" />
+      </div>
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-500 truncate">{title}</p>
-        <h3 className="text-2xl font-bold text-slate-900 leading-tight">{value}</h3>
-        {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
+        <p className="text-[11px] sm:text-sm font-medium text-slate-500 leading-snug line-clamp-2">{title}</p>
+        <h3 className="text-lg sm:text-2xl font-bold text-slate-900 leading-tight">{value}</h3>
+        {subtitle && <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
       </div>
     </div>
   );
@@ -226,12 +232,12 @@ export function Dashboard() {
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <h1 className="text-2xl font-bold text-slate-900">Namaste, {profile?.full_name || 'Telecaller'} 👋</h1>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           <StatCard title="My Assigned Leads" value={tcData.assigned} icon={Users} colorClass="bg-blue-100 text-blue-600" />
           <StatCard title="Confirmed Orders" value={tcData.confirmed} icon={Check} colorClass="bg-emerald-100 text-emerald-600" />
           <StatCard title="Conversion" value={`${tcData.conversionPct}%`} icon={TrendingUp} colorClass="bg-purple-100 text-purple-600" />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           <StatCard title="Pending Follow-ups" value={tcData.pending} icon={Clock} colorClass="bg-amber-100 text-amber-600" subtitle="due / overdue" />
           <StatCard title="Avg Response Time" value={fmtResponse(tcData.avgResponse)} icon={TrendingUp} colorClass="bg-cyan-100 text-cyan-600" />
           <StatCard title="Cancelled / Closed" value={tcData.cancelled} icon={Ban} colorClass="bg-slate-100 text-slate-600" />
@@ -356,13 +362,13 @@ export function Dashboard() {
         <h2 className="text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
           <PhoneCall size={18} className="text-blue-600" /> Telecaller Overview
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           <StatCard title="New Leads (Unassigned)" value={adminTc.unassigned} icon={Users} colorClass="bg-blue-100 text-blue-600" />
           <StatCard title="Assigned Leads" value={adminTc.assignedCount} icon={PhoneCall} colorClass="bg-indigo-100 text-indigo-600" />
           <StatCard title="Today's Calls" value={adminTc.todayCalls} icon={PhoneCall} colorClass="bg-purple-100 text-purple-600" />
           <StatCard title="Follow-ups Due" value={adminTc.followupsDue} icon={CalendarDays} colorClass="bg-amber-100 text-amber-600" />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mt-2.5 sm:mt-4">
           <StatCard title="Today's Confirmed" value={adminTc.todayConfirmed} icon={Check} colorClass="bg-emerald-100 text-emerald-600" />
           <StatCard title="Today's Cancelled" value={adminTc.todayCancelled} icon={Ban} colorClass="bg-red-100 text-red-600" />
           <StatCard title="Team Conversion Rate" value={`${adminTc.conversionRate}%`} icon={TrendingUp} colorClass="bg-cyan-100 text-cyan-600" />
