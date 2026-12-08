@@ -512,12 +512,20 @@ async function pullFromCloud(userId: string, forceFull = false): Promise<{ ok: b
     // installs purge an empty DB harmlessly (equality check still prevents
     // purging when no reset ever happened: both epochs stay 0).
     if (serverEpoch > 0 && storedEpoch !== serverEpoch) {
+      // ROOT-CAUSE FIX (leads/user data vanishing): the new epoch MUST be
+      // recorded BEFORE the purge + re-pull. Storing it afterwards meant the
+      // recursive full pull still saw the OLD stored epoch (the purge deleted
+      // the key), so it purged again and recursed again — an endless
+      // purge/re-pull loop (hundreds of requests per second). Every local write
+      // made in between (a just-saved lead/customer, notes, call logs) was
+      // deleted within seconds even though the UI showed "saved successfully".
+      // Recording it first makes the purge run exactly ONCE per epoch.
+      try { localStorage.setItem(epochKey, String(serverEpoch)); } catch { /* storage unavailable */ }
       for (const k of ORDERED_KEYS) await (db as any)[SYNC_TABLES[k].dexie].clear();
       await db.syncQueue.clear();
       await db.syncMap.clear();
       localStorage.removeItem(CURSOR_PREFIX + userId);
       localStorage.removeItem(STATUS_CURSOR_PREFIX + userId);
-      localStorage.removeItem(epochKey);
       return pullFromCloud(userId, true);
     }
     if (serverEpoch > 0) localStorage.setItem(epochKey, String(serverEpoch));
